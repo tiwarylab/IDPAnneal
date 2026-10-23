@@ -54,12 +54,15 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$RUN_YAML" ] || { echo "usage: run_module.sh <run.yaml> [colabfold|cgmd|all] [--run-id ID] [--force]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
+[ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $1"; exit 1; }
 
 cfget () { micromamba run -p "$CALV_ENV" python -c "import yaml;print(yaml.safe_load(open('$1'))['$2'])"; }
 FORCEFLAG=""; [ "$FORCE" = "1" ] && FORCEFLAG="--force"
 
 # resolve system + cgmd + run_id, build run root
-read FASTA CGMD NAME < <(micromamba run -p "$CALV_ENV" python "$HELPER" run-spec "$RUN_YAML")
+SPEC="$(micromamba run -p "$CALV_ENV" python "$HELPER" run-spec "$RUN_YAML")" || { echo "ERROR: run-spec failed (bad run file or env?)"; exit 1; }
+[ -n "$SPEC" ] || { echo "ERROR: run-spec returned nothing for $RUN_YAML"; exit 1; }
+read FASTA CGMD NAME <<< "$SPEC"
 RUN_ID="$(micromamba run -p "$CALV_ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 RUN_ROOT="$RUNS/$NAME/$RUN_ID"
 BASE="$RUN_ROOT/$THIS_MODULE"
