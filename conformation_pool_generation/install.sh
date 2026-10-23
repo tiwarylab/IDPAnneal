@@ -39,8 +39,8 @@ else echo "[2/5] AF2 weights"; apptainer run --nv -B "$CFCACHE":/cache "$SIF" py
 
 # 3. CALVADOS env
 if [ -d "$CALV_ENV" ]; then echo "[3/5] calvados env -> skip";
-else echo "[3/5] calvados env"; tmp="$(mktemp)"; sed "s/cuda-version=12.8/cuda-version=$OMM_CUDA/" "$MODULE/envs/calvados.yml" > "$tmp";
-  "$MM" create -y -p "$CALV_ENV" -f "$tmp"; rm -f "$tmp";
+else echo "[3/5] calvados env"; "$MM" create -y -p "$CALV_ENV" -c conda-forge \
+    python=3.13 openmm=8.4 cuda-version=$OMM_CUDA mdanalysis=2.9 mdtraj=1.11 numpy pandas scipy pdbfixer;
   [ -d "$CALVADOS_REPO" ] || git clone https://github.com/KULL-Centre/CALVADOS.git "$CALVADOS_REPO";
   "$MM" run -p "$CALV_ENV" pip install "$CALVADOS_REPO"; fi
 
