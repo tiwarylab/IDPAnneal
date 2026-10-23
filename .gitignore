@@ -15,3 +15,6 @@ confpool_*.log
 __pycache__/
 *.pyc
 .DS_Store
+clustering/validation/selected_structures_all/
+clustering/validation/IN_selected_structures.pdf
+clustering/validation/IN_data_pool/
