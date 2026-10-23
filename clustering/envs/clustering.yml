@@ -1,0 +1,13 @@
+# clustering env (CPU, no CUDA). install.sh builds via inline create.
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - mdtraj
+  - scikit-learn
+  - scipy
+  - numpy
+  - pandas
+  - matplotlib
+  - natsort
+  - pyyaml

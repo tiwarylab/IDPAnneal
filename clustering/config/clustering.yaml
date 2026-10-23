@@ -1,0 +1,20 @@
+# Module 2 (clustering) config. All values user-tunable.
+
+feature_mode: descriptors   # descriptors (IDP descriptors + CV-filtered CB dists) | pca (PCA on CB dists)
+pca_components: 2           # used when feature_mode: pca
+
+cv_target: 500             # ceiling for # distance features; short IDPs keep all pairs
+
+cluster_method: kmeans     # kmeans | regular_space | both (both splits num_clusters)
+num_clusters: 10
+random_seed: 42
+
+# structural filters (ported from af2rave); cutoffs in nm
+filters:
+  steric_clash:
+    enabled: true
+    min_dist_nm: 0.11      # min non-bonded heavy-atom distance (1.1 Angstrom)
+  peptide_bond:
+    enabled: true
+    mean_cutoff_nm: 0.14   # max mean C-N bond length (1.4 Angstrom)
+    std_cutoff_nm: 0.02    # max std (0.2 Angstrom)
