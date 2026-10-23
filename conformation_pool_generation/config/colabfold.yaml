@@ -1,0 +1,8 @@
+# ColabFold stable defaults (module-level). MSA depths are NOT here --
+# they are set per-sequence in the run file (see run.template.yaml).
+num_seeds: 64
+num_recycle: 3
+num_relax: 0
+use_dropout: true
+msa_mode: mmseqs2_uniref_env
+model_type: auto

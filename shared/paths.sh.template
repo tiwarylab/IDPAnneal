@@ -1,0 +1,22 @@
+# ---------------------------------------------------------------------------
+# shared/paths.sh -- framework-wide locations. Copy to paths.sh and edit.
+#   cd shared && cp paths.sh.template paths.sh && $EDITOR paths.sh
+#
+# Every module sources this. Set the values below; module scripts derive the
+# rest from them, so edit order does not matter.
+# ---------------------------------------------------------------------------
+
+# Framework root (the IDPAnneal/ dir). Auto-detected if left as-is.
+export IDPANNEAL_ROOT="${IDPANNEAL_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+
+# Where per-system run outputs go: runs/<system>/<run_id>/<module>/
+# Point this at large/fast storage on a cluster.
+export RUNS="$IDPANNEAL_ROOT/runs"
+
+# micromamba (or conda) root prefix + binary.
+export MAMBA_ROOT_PREFIX="$HOME/micromamba"
+export MAMBA_BIN="$(command -v micromamba || echo "$MAMBA_ROOT_PREFIX/bin/micromamba")"
+
+# Optional CUDA overrides for module 1 install (leave empty to auto-detect).
+export COLABFOLD_TAG=""        # e.g. 1.6.2-cuda13 | 1.6.2-cuda12
+export OPENMM_CUDA_VERSION=""  # e.g. 12.8  (<= your driver CUDA)

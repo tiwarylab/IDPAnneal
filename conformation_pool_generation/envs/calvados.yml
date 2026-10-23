@@ -1,0 +1,16 @@
+# CALVADOS env spec. install.sh substitutes the cuda-version to match the
+# host driver (or uses OPENMM_CUDA_VERSION from paths.sh). The CALVADOS
+# package itself is pip-installed from github by install.sh (not here).
+name: calvados
+channels:
+  - conda-forge
+dependencies:
+  - python=3.13
+  - openmm=8.4
+  - cuda-version=12.8      # install.sh may rewrite this to match your driver
+  - mdanalysis=2.9
+  - mdtraj=1.11
+  - numpy
+  - pandas
+  - scipy
+  - pdbfixer

@@ -1,0 +1,20 @@
+# Per-sequence run spec for conformation_pool_generation.
+#   ./run_module.sh <this>.yaml [colabfold|cgmd|all] [--run-id ID] [--force]
+
+fasta: AAQAA3.fasta          # FASTA path (relative to this file)
+
+# run_id: optional experiment id. Precedence: CLI --run-id > this field > 'default'.
+# 'auto' (via --run-id auto) makes a timestamp id. Omit for 'default'.
+# run_id: test_calvados2
+
+colabfold:
+  # [max_seq, max_extra_seq] pairs; each -> AF2_rMSA/<depth>/. [] skips ColabFold.
+  # single:            multiple (MSA queried once, reused):
+  #   - [8, 16]          - [8, 16]
+  #                      - [4, 8]
+  #                      - [2, 4]
+  #                      - [1, 2]
+  msa_depths:
+    - [8, 16]
+
+cgmd: calvados               # calvados | hps-ss (not yet) | empty to skip CGMD

@@ -1,0 +1,6 @@
+# CALVADOS2 params
+temp: 300.0
+ionic: 0.15
+pH: 7.0
+platform: CUDA
+discard_first_nframes: 10

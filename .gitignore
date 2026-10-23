@@ -1,0 +1,16 @@
+# machine config
+shared/paths.sh
+# built tools / large artifacts (install.sh fetches these)
+*/tools/
+*.sif
+*.tar
+*.ckpt
+*.npz
+*.a3m
+# run outputs
+runs/*/
+!runs/.gitkeep
+confpool_*.log
+# python
+__pycache__/
+*.pyc
