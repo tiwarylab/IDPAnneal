@@ -150,34 +150,43 @@ def cb_distance_features(traj):
     return d, pairs
 
 
-def cv_select(dist, cv_target=500):
+def cv_select(dist, mode="target", cv_target=500, cv_threshold=0.38):
     """Select distance features by coefficient of variation.
-    Auto-solve the CV threshold so the number kept is as close to cv_target as
-    possible. If fewer pairs exist than cv_target, keep them ALL (no filtering).
+
+    mode='target'    : auto-solve the CV threshold to keep ~cv_target features;
+                       if fewer pairs exist than cv_target, keep ALL.
+    mode='threshold' : keep all features with CV >= cv_threshold (fixed).
+
     Returns (selected_dist, kept_indices, threshold_used, cv)."""
     mean = dist.mean(0)
     std = dist.std(0)
     with np.errstate(divide="ignore", invalid="ignore"):
         cv = np.where(mean != 0, std / mean, np.nan)
-    n_avail = np.sum(~np.isnan(cv))
+    n_avail = int(np.sum(~np.isnan(cv)))
+
+    if mode == "threshold":
+        keep = np.where((~np.isnan(cv)) & (cv >= cv_threshold))[0]
+        print(f"[cv] mode=threshold cv>={cv_threshold}: keeps {len(keep)} / {n_avail}")
+        return dist[:, keep], keep, float(cv_threshold), cv
+
+    # mode == 'target'
     if n_avail <= cv_target:
         keep = np.where(~np.isnan(cv))[0]
-        print(f"[cv] available pairs ({n_avail}) <= target ({cv_target}); keeping all {len(keep)}")
+        print(f"[cv] mode=target: available pairs ({n_avail}) <= target ({cv_target}); keeping all {len(keep)}")
         return dist[:, keep], keep, 0.0, cv
-    # pick the threshold that keeps ~cv_target highest-CV features
     order = np.argsort(cv)[::-1]
     keep = np.sort(order[:cv_target])
     thr = float(cv[order[cv_target - 1]])
-    print(f"[cv] target {cv_target}: threshold={thr:.3f} keeps {len(keep)} / {n_avail}")
+    print(f"[cv] mode=target {cv_target}: threshold={thr:.3f} keeps {len(keep)} / {n_avail}")
     return dist[:, keep], keep, thr, cv
 
 
 # --------------------------------------------------------------------------- #
 # clustering
 # --------------------------------------------------------------------------- #
-def kmeans_centers(features, n_clusters, seed=42):
+def kmeans_centers(features, n_clusters, seed=42, n_init=10):
     from sklearn.cluster import KMeans
-    km = KMeans(n_clusters=n_clusters, random_state=seed, n_init=10).fit(features)
+    km = KMeans(n_clusters=n_clusters, random_state=seed, n_init=n_init).fit(features)
     centers = km.cluster_centers_
     d = np.linalg.norm(features[:, None, :] - centers[None, :, :], axis=2)
     ids = np.array([np.argmin(d[:, i]) for i in range(n_clusters)])
@@ -297,7 +306,10 @@ def main():
 
     # 3. CV-select CB distances, build feature matrix
     mode = cfg.get("feature_mode", "descriptors")
-    dsel, kept_idx, thr, cv = cv_select(cb, cfg.get("cv_target", 500))
+    dsel, kept_idx, thr, cv = cv_select(
+        cb, mode=cfg.get("cv_mode", "target"),
+        cv_target=cfg.get("cv_target", 500),
+        cv_threshold=cfg.get("cv_threshold", 0.38))
     if mode == "descriptors":
         feats = np.hstack([desc, dsel])
     elif mode == "pca":
@@ -310,13 +322,14 @@ def main():
     method = cfg.get("cluster_method", "kmeans")
     n = int(cfg.get("num_clusters", 10))
     seed = int(cfg.get("random_seed", 42))
+    n_init = cfg.get("n_init", 10)
     if method == "kmeans":
-        ids, _ = kmeans_centers(feats, n, seed)
+        ids, _ = kmeans_centers(feats, n, seed, n_init)
     elif method == "regular_space":
         ids, _ = regular_space_centers(feats, n, seed)
     elif method == "both":
         nk = n // 2; nr = n - nk
-        ik, _ = kmeans_centers(feats, nk, seed)
+        ik, _ = kmeans_centers(feats, nk, seed, n_init)
         ir, _ = regular_space_centers(feats, nr, seed)
         ids = np.concatenate([ik, ir])
     else:
