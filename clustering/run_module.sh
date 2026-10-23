@@ -10,6 +10,7 @@ FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 source "$FRAMEWORK/shared/paths.sh"
 : "${RUNS:?set RUNS in shared/paths.sh}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
+MM="$MAMBA_BIN"
 
 ENV="$MODULE/tools/env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"   # reuse run-spec/run-id parsing
