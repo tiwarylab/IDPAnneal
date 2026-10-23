@@ -14,3 +14,4 @@ confpool_*.log
 # python
 __pycache__/
 *.pyc
+.DS_Store
