@@ -257,22 +257,37 @@ def main():
     cb_list, desc_list, label_list = [], [], []
     kept_trajs = []   # (label, filtered+aligned traj) for center extraction
     n_before = 0
+    filter_report = {}   # per-source: total / kept / dropped-by-reason
     for label, t in members:
         n_before += t.n_frames
+        n_src = t.n_frames
         t = align_ca(t)
         keep = np.ones(t.n_frames, bool)
+        dropped = {}
         if f.get("steric_clash", {}).get("enabled", False):
-            keep &= steric_clash_mask(t, f["steric_clash"].get("min_dist_nm", 0.11))
+            m = steric_clash_mask(t, f["steric_clash"].get("min_dist_nm", 0.11))
+            dropped["steric_clash"] = int((~m).sum())
+            keep &= m
         if f.get("peptide_bond", {}).get("enabled", False):
             pb = f["peptide_bond"]
-            keep &= peptide_bond_mask(t, pb.get("mean_cutoff_nm", 0.14), pb.get("std_cutoff_nm", 0.02))
+            m = peptide_bond_mask(t, pb.get("mean_cutoff_nm", 0.14), pb.get("std_cutoff_nm", 0.02))
+            dropped["peptide_bond"] = int((~m).sum())
+            keep &= m
         t = t.slice(np.where(keep)[0])
         kept_trajs.append((label, t))
+        filter_report[label] = {"total": int(n_src), "kept": int(t.n_frames),
+                                "dropped": int(n_src - t.n_frames),
+                                "dropped_by_filter": dropped}
         d, _ = cb_distance_features(t)          # (n_frames, n_pairs) -- same n_pairs across sources
         cb_list.append(d)
         desc_list.append(idp_descriptors(t))
         label_list += [label] * t.n_frames
-    print(f"[filter] kept {sum(t.n_frames for _, t in kept_trajs)}/{n_before} frames")
+    n_kept = sum(t.n_frames for _, t in kept_trajs)
+    print(f"[filter] kept {n_kept}/{n_before} frames")
+    for label, r in filter_report.items():
+        by = ", ".join(f"{k}:{v}" for k, v in r["dropped_by_filter"].items()) or "none"
+        print(f"[filter]   {label}: kept {r['kept']}/{r['total']} "
+              f"(dropped {r['dropped']}; by {by})")
 
     labels_frame = np.array(label_list, dtype=object)
     cb = np.vstack(cb_list)                      # pooled CB distances
@@ -327,7 +342,8 @@ def main():
                    "cv_target": cfg.get("cv_target", 500), "cv_threshold": thr,
                    "n_features": int(feats.shape[1]),
                    "n_frames_pooled": int(n_before),
-                   "n_frames_kept": int(sum(t.n_frames for _, t in kept_trajs))}, fh, indent=2)
+                   "n_frames_kept": int(sum(t.n_frames for _, t in kept_trajs)),
+                   "filter_report": filter_report}, fh, indent=2)
     print(f"[write] {len(ids)} cluster centers -> {a.out_dir}")
 
 

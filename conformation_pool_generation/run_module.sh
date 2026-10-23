@@ -153,6 +153,7 @@ run_calvados () {
       -o "$work/traj_AA.dcd" -opdb "$work/top_AA.pdb" \
       --cg CalphaBasedModel --device cpu
   micromamba run -p "$CG2ALL_ENV" python "$HELPER" finalize-cg2all "$work"
+  micromamba run -p "$CALV_ENV" python "$HELPER" clean-calvados "$work" "$NAME"
   if [ "$STANDARDIZE" = "1" ]; then
     micromamba run -p "$CALV_ENV" python "$HELPER" amber-standardize \
       "$work/traj_AA.dcd" "$work/top_AA.pdb" "$work/traj_AA.dcd" "$work/top_AA.pdb" $MINFLAG

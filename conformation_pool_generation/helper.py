@@ -350,6 +350,35 @@ def collect_outputs(base, rMSA_dir, cal_dir, which="all"):
     return out_root
 
 
+def clean_calvados(cal_dir, name):
+    """Drop CALVADOS intermediates from cal_dir, keeping only:
+      - traj_AA.dcd, top_AA.pdb        (all-atom deliverables)
+      - <name>_cg.dcd, <name>_cg.pdb   (CG trajectory, for provenance/re-backmap)
+    Removes the prepare.py scaffolding, the run subdir, data/, input/, configs.
+    """
+    import shutil
+    keep = {"traj_AA.dcd", "top_AA.pdb", f"{name}_cg.dcd", f"{name}_cg.pdb"}
+    # move the CG files up from the run subdir if they're nested there
+    run_sub = os.path.join(cal_dir, name)
+    for fn in (f"{name}_cg.dcd", f"{name}_cg.pdb"):
+        src = os.path.join(run_sub, fn)
+        dst = os.path.join(cal_dir, fn)
+        if os.path.exists(src) and not os.path.exists(dst):
+            shutil.copy(src, dst)
+    removed = []
+    for entry in os.listdir(cal_dir):
+        if entry in keep:
+            continue
+        p = os.path.join(cal_dir, entry)
+        try:
+            shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+            removed.append(entry)
+        except OSError:
+            pass
+    print(f"[clean_calvados] kept {sorted(keep & set(os.listdir(cal_dir)))}; "
+          f"removed {len(removed)} intermediate item(s)")
+
+
 def finalize_cg2all(cal_dir):
     import mdtraj as md
     dcd = os.path.join(cal_dir, "traj_AA.dcd")
@@ -408,6 +437,9 @@ def main():
     p = sub.add_parser("finalize-cg2all")
     p.add_argument("cal_dir")
 
+    p = sub.add_parser("clean-calvados")
+    p.add_argument("cal_dir"); p.add_argument("name")
+
     p = sub.add_parser("collect-outputs")
     p.add_argument("base"); p.add_argument("rMSA_dir"); p.add_argument("cal_dir")
     p.add_argument("which", nargs="?", default="all")
@@ -454,6 +486,8 @@ def main():
         calvados_pre_cg2all(a.run_dir, a.name, a.discard)
     elif a.cmd == "finalize-cg2all":
         finalize_cg2all(a.cal_dir)
+    elif a.cmd == "clean-calvados":
+        clean_calvados(a.cal_dir, a.name)
     elif a.cmd == "collect-outputs":
         collect_outputs(a.base, a.rMSA_dir, a.cal_dir, a.which)
     elif a.cmd == "amber-standardize":
