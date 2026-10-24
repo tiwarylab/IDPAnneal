@@ -43,7 +43,7 @@ ycfg () { "$MM" run -p "$GMX_ENV" python -c "import yaml;v=yaml.safe_load(open('
 read FASTA CGMD NAME < <("$MM" run -p "$GMX_ENV" python "$HELPER" run-spec "$RUN_YAML" 2>/dev/null || python3 "$HELPER" run-spec "$RUN_YAML")
 RUN_ID="$("$MM" run -p "$GMX_ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID" 2>/dev/null || python3 "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 RUN_ROOT="$RUNS/$NAME/$RUN_ID"
-CENTERS_DIR="$RUN_ROOT/clustering/selected_structures_all"
+CENTERS_DIR="$RUN_ROOT/clustering"
 OUT="$RUN_ROOT/multitemp_aamd"
 [ -d "$CENTERS_DIR" ] || { echo "ERROR: no cluster centers at $CENTERS_DIR (run clustering first)"; exit 1; }
 mkdir -p "$OUT"
@@ -69,11 +69,13 @@ for cc in "${CENTERS[@]}"; do
   # per-temperature OpenMM run dirs
   for T in $TEMPS; do
     td="$rep/T_$T"; mkdir -p "$td"
+    ln -sf "$MODULE/forcefields/${FF}.ff" "$td/${FF}.ff"
     cp "$MODULE/openmm/run_equilibrate.py" "$MODULE/openmm/run_production.py" "$td/"
     # production SLURM with temp + prod length filled in
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" \
+    OMMENV="$MODULE/tools/omm-env"
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__OMMENV__|$OMMENV|g" \
         "$MODULE/slurm/production.sl" > "$td/production.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__OMMENV__|$OMMENV|g" \
         "$MODULE/slurm/restart.sl" > "$td/restart.sl"
   done
 done

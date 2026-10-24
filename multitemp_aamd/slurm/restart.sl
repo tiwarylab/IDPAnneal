@@ -14,12 +14,15 @@ set -uo pipefail
 export MAMBA_ROOT_PREFIX=/beacon-projects/intrepid/conda_envs/micromamba
 export PATH="$MAMBA_ROOT_PREFIX/bin:$PATH"
 eval "$($MAMBA_ROOT_PREFIX/bin/micromamba shell hook -s bash)"
-micromamba activate idp-env
+micromamba activate __OMMENV__
 export PYTHONUNBUFFERED=1
+export PYTHONWARNINGS=ignore
 cd "$SLURM_SUBMIT_DIR"
 echo "Node: $(hostname)"; nvidia-smi
 
 TEMP=__TEMP__; PROD=__PROD__
+# link the force field from the parent rep (for the topology's relative #include)
+for ff in ../*.ff; do [ -e "$ff" ] && ln -sf "$ff" "$(basename "$ff")"; done   # parent rep ff
 ln -sf ../system.gro system.gro; ln -sf ../system.top system.top
 MAX_RETRIES=10; attempt=0; NAN="Particle coordinate is NaN"
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do

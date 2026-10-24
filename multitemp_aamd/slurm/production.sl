@@ -15,23 +15,32 @@ set -uo pipefail
 export MAMBA_ROOT_PREFIX=/beacon-projects/intrepid/conda_envs/micromamba
 export PATH="$MAMBA_ROOT_PREFIX/bin:$PATH"
 eval "$($MAMBA_ROOT_PREFIX/bin/micromamba shell hook -s bash)"
-micromamba activate idp-env          # the OpenMM production env (omm-env)
+micromamba activate __OMMENV__
 export PYTHONUNBUFFERED=1
+export PYTHONWARNINGS=ignore
 cd "$SLURM_SUBMIT_DIR"
 echo "Node: $(hostname)"; nvidia-smi
 
 TEMP=__TEMP__; PROD=__PROD__; EQUIL=__EQUIL__
 
 # link the prepped system from the parent rep dir
+# link the force field from the parent rep (for the topology's relative #include)
+for ff in ../*.ff; do [ -e "$ff" ] && ln -sf "$ff" "$(basename "$ff")"; done   # parent rep ff
 ln -sf ../system.gro system.gro
 ln -sf ../system.top system.top
 
-# 1) equilibration (only if not already done)
-if [ ! -f state0.chk ] && [ ! -f state_latest.chk ]; then
+# 1) equilibration: run it unless state0.chk already exists from a prior equil
+if [ ! -f state0.chk ]; then
     echo "=== equilibration ${EQUIL} ns at ${TEMP} K ==="
     python run_equilibrate.py -f system -t "$EQUIL" -temp "$TEMP"
-    # seed production restart from the equilibration end state
-    cp state0.chk state_latest.chk 2>/dev/null || true
+fi
+# seed the production restart file from the equilibration end state if not present.
+# (done unconditionally so production always has state_latest.chk, even when
+#  state0.chk already existed from an earlier equilibration run.)
+if [ ! -f state_latest.chk ]; then
+    [ -f state0.chk ] || { echo "ERROR: equilibration did not produce state0.chk"; exit 1; }
+    cp state0.chk state_latest.chk
+    echo "seeded state_latest.chk from state0.chk"
 fi
 
 # 2) production with NaN auto-restart

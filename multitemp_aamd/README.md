@@ -4,7 +4,7 @@ Takes the module-2 cluster centers and runs multi-temperature all-atom MD:
 GROMACS prep (solvate/ions/short NVT-NPT, CPU) per center, then OpenMM
 equilibration + production (GPU) at each temperature.
 
-**Input:**  `runs/<system>/<run_id>/clustering/selected_structures_all/cc_*.pdb`
+**Input:**  `runs/<system>/<run_id>/clustering/cc_*.pdb`
 **Output:** `runs/<system>/<run_id>/multitemp_aamd/rep_<i>/T_<temp>/`
             (per center i, per temperature: trajectories, checkpoints, thermo)
 
