@@ -1,0 +1,99 @@
+#!/bin/bash
+# multitemp_aamd / setup.sh
+#   ./setup.sh <run.yaml> [--run-id ID]
+#
+# Reads cluster centers from runs/<system>/<run_id>/clustering/selected_structures_all/
+# and, for each center cc_<i>.pdb, sets up under
+#   runs/<system>/<run_id>/multitemp_aamd/rep_<i>/
+#     - GROMACS prep (system.gro + system.top)        [CPU, gmx-env]
+#     - T_<temp>/ per temperature, each with OpenMM run files + production SLURM
+#
+# Prep is CPU + embarrassingly parallel across centers: this script writes a
+# SLURM array (prep_array.sl) so all centers prep concurrently. It can also run
+# prep sequentially here with --local.
+set -euo pipefail
+MODULE="$(cd "$(dirname "$0")" && pwd)"
+FRAMEWORK="$(cd "$MODULE/.." && pwd)"
+[ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
+source "$FRAMEWORK/shared/paths.sh"
+: "${RUNS:?set RUNS in shared/paths.sh}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
+export PATH="$(dirname "$MAMBA_BIN"):$PATH"
+MM="$MAMBA_BIN"
+
+GMX_ENV="$MODULE/tools/gmx-env"
+HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"   # reuse run-spec/run-id
+CFG="$MODULE/config/sim.yaml"
+
+RUN_YAML=""; CLI_RUN_ID=""; LOCAL=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --run-id) CLI_RUN_ID="$2"; shift 2 ;;
+    --local)  LOCAL=1; shift ;;
+    *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
+  esac
+done
+[ -n "$RUN_YAML" ] || { echo "usage: setup.sh <run.yaml> [--run-id ID] [--local]"; exit 1; }
+RUN_YAML="$(readlink -f "$RUN_YAML")"
+[ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $RUN_YAML"; exit 1; }
+
+# config getter (python via gmx-env, which has pyyaml? ensure; else use any env with yaml)
+ycfg () { "$MM" run -p "$GMX_ENV" python -c "import yaml;v=yaml.safe_load(open('$CFG'))['$1'];print(' '.join(map(str,v)) if isinstance(v,list) else v)" 2>/dev/null \
+          || python3 -c "import yaml;v=yaml.safe_load(open('$CFG'))['$1'];print(' '.join(map(str,v)) if isinstance(v,list) else v)"; }
+
+read FASTA CGMD NAME < <("$MM" run -p "$GMX_ENV" python "$HELPER" run-spec "$RUN_YAML" 2>/dev/null || python3 "$HELPER" run-spec "$RUN_YAML")
+RUN_ID="$("$MM" run -p "$GMX_ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID" 2>/dev/null || python3 "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
+RUN_ROOT="$RUNS/$NAME/$RUN_ID"
+CENTERS_DIR="$RUN_ROOT/clustering/selected_structures_all"
+OUT="$RUN_ROOT/multitemp_aamd"
+[ -d "$CENTERS_DIR" ] || { echo "ERROR: no cluster centers at $CENTERS_DIR (run clustering first)"; exit 1; }
+mkdir -p "$OUT"
+
+# read config
+FF="$(ycfg forcefield)"; WATER="$(ycfg water)"; WATERG="$(ycfg water_gmx)"
+SALT="$(ycfg salt_conc)"; BOXD="$(ycfg box_dist)"
+FFSEL="$(ycfg ff_select)"; WATSEL="$(ycfg water_select)"
+EQUIL="$(ycfg equil_ns)"; PROD="$(ycfg prod_ns)"; TEMPS="$(ycfg temperatures)"
+echo "=== multitemp_aamd: $NAME / $RUN_ID ==="
+echo "    ff=$FF water=$WATER salt=$SALT box_d=$BOXD  equil=${EQUIL}ns prod=${PROD}ns temps=[$TEMPS]"
+
+# enumerate centers
+mapfile -t CENTERS < <(ls "$CENTERS_DIR"/cc_*.pdb 2>/dev/null | sort -V)
+[ "${#CENTERS[@]}" -gt 0 ] || { echo "ERROR: no cc_*.pdb in $CENTERS_DIR"; exit 1; }
+echo "    ${#CENTERS[@]} cluster centers found"
+
+# stage per-center rep dirs (prep inputs) and per-temp OpenMM dirs
+for cc in "${CENTERS[@]}"; do
+  i="$(basename "$cc" | sed 's/cc_//; s/.pdb//')"
+  rep="$OUT/rep_$i"; mkdir -p "$rep"
+  cp "$cc" "$rep/input.pdb"
+  # per-temperature OpenMM run dirs
+  for T in $TEMPS; do
+    td="$rep/T_$T"; mkdir -p "$td"
+    cp "$MODULE/openmm/run_equilibrate.py" "$MODULE/openmm/run_production.py" "$td/"
+    # production SLURM with temp + prod length filled in
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" \
+        "$MODULE/slurm/production.sl" > "$td/production.sl"
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" \
+        "$MODULE/slurm/restart.sl" > "$td/restart.sl"
+  done
+done
+
+# write the prep SLURM array (one array task per center; CPU)
+NMAX=$(( ${#CENTERS[@]} - 1 ))
+sed -e "s|__OUT__|$OUT|g" -e "s|__MODULE__|$MODULE|g" -e "s|__FFDIR__|$MODULE/forcefields|g" \
+    -e "s|__MDPDIR__|$MODULE/gmx/mdp|g" -e "s|__GMXENV__|$GMX_ENV|g" -e "s|__MM__|$MM|g" \
+    -e "s|__FF__|$FF|g" -e "s|__WATER__|$WATER|g" -e "s|__WATERG__|$WATERG|g" \
+    -e "s|__SALT__|$SALT|g" -e "s|__BOXD__|$BOXD|g" -e "s|__FFSEL__|$FFSEL|g" -e "s|__WATSEL__|$WATSEL|g" \
+    -e "s|__NMAX__|$NMAX|g" \
+    "$MODULE/slurm/prep_array.sl" > "$OUT/prep_array.sl"
+
+echo
+echo "Setup complete -> $OUT"
+echo "Next:"
+echo "  1) GROMACS prep (CPU, all centers in parallel):"
+echo "       sbatch $OUT/prep_array.sl"
+echo "     (or run one center locally: cd $OUT/rep_<i> && \\"
+echo "        $MM run -p $GMX_ENV bash $MODULE/gmx/setup_system.sh input.pdb $FF $WATER $WATERG $SALT $BOXD $FFSEL $WATSEL $MODULE/forcefields $MODULE/gmx/mdp)"
+echo "  2) After prep, copy system.{gro,top} into each T_<temp>/ and submit production:"
+echo "       (setup.sh --stage-production $NAME --run-id $RUN_ID   # or do manually)"
+echo "  3) Production per temperature: cd rep_<i>/T_<temp> && sbatch production.sl"

@@ -1,0 +1,8 @@
+# GROMACS prep env (CPU build; avoids the CUDA-GROMACS vs OpenMM conflict).
+# Prep steps (pdb2gmx/solvate/genion/short NVT-NPT) don't need GPU.
+channels:
+  - conda-forge
+dependencies:
+  - gromacs            # CPU (nompi) build from conda-forge
+  - python=3.11
+  - pyyaml

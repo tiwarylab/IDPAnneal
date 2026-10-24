@@ -1,0 +1,13 @@
+# OpenMM production env (CUDA) = the 'idp-env' the SLURM activates.
+# Runs 10 ns equilibration + 200 ns production on GPU; loads GROMACS top/gro via ParmEd.
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - openmm
+  - cuda-version=12.8     # install.sh may rewrite to match the host driver
+  - parmed
+  - mdtraj
+  - netcdf4
+  - numpy
+  - pyyaml

@@ -1,0 +1,19 @@
+# Module 3 (multitemp_aamd) config. All values are examples — edit per system.
+
+# --- system prep (GROMACS) ---
+forcefield: amber03ws        # folder name under forcefields/ (<name>.ff)
+water: tip4p2005s            # water model written into the topology
+water_gmx: tip4p             # -cs solvent box for gmx solvate
+salt_conc: 0.15              # M (NaCl)
+box_dist: 1.2               # nm, octahedron -d padding
+
+# gmx pdb2gmx interactive selections (force-field-dependent):
+#   ff_select: the entry number for the FF when run from forcefields/ (1 = first local .ff)
+#   water_select: the water-model menu number for this FF (amber03ws: 5)
+ff_select: 1
+water_select: 5
+
+# --- OpenMM equilibration + production ---
+equil_ns: 10                 # equilibration length (ns)
+prod_ns: 200                 # production length (ns)
+temperatures: [280, 300, 340, 380, 420, 460]   # K; one production run per temperature
