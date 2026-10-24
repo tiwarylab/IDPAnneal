@@ -70,12 +70,11 @@ for cc in "${CENTERS[@]}"; do
   for T in $TEMPS; do
     td="$rep/T_$T"; mkdir -p "$td"
     ln -sf "$MODULE/forcefields/${FF}.ff" "$td/${FF}.ff"
-    cp "$MODULE/openmm/run_equilibrate.py" "$MODULE/openmm/run_production.py" "$td/"
     # production SLURM with temp + prod length filled in
     OMMENV="$MODULE/tools/omm-env"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__OMMENV__|$OMMENV|g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" \
         "$MODULE/slurm/production.sl" > "$td/production.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__OMMENV__|$OMMENV|g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" \
         "$MODULE/slurm/restart.sl" > "$td/restart.sl"
   done
 done
