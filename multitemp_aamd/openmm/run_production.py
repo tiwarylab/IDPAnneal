@@ -178,21 +178,35 @@ if __name__=='__main__':
     print('\n\n')
 
     
-    # Run production.
-    # runTime is the TOTAL target length (ns). After a checkpoint restart,
-    # sim.currentStep is restored to where the checkpoint left off, so we run
-    # only the REMAINING steps to reach the target -- not a fresh runTime each
-    # time. This makes the run idempotent under scavenger preempt/requeue:
-    # repeated restarts converge to exactly runTime ns instead of overshooting.
+    # Step accounting for production.
+    #
+    # The checkpoint we load may be EITHER the equilibration end state
+    # (first production start) OR a production checkpoint (resume after
+    # preemption). The equilibration run leaves its own steps in the counter,
+    # which must NOT count toward the production target.
+    #
+    # So: on the FIRST production start we zero the step counter (production
+    # counts from 0, independent of equilibration); on a RESUME we keep it
+    # (currentStep tracks production progress). We distinguish the two with a
+    # marker file 'production.started' that we create on first start.
+    #
+    # runTime is the TOTAL production target (ns). We run only the REMAINING
+    # steps, so repeated preempt/requeue restarts converge to exactly runTime ns.
     target_steps = int(round(runTime * freq_save))
+    if not os.path.isfile('production.started'):
+        # first production start: discard equilibration's step count
+        sim.currentStep = 0
+        open('production.started', 'w').close()
+        print('First production start: step counter reset to 0 (equilibration '
+              'steps excluded from the production target).')
     done_steps = sim.currentStep
     remaining = target_steps - done_steps
     print(f'Target {target_steps} steps ({runTime} ns); '
-          f'already {done_steps} steps done; running {max(remaining,0)} more.')
+          f'already {done_steps} production steps done; running {max(remaining,0)} more.')
     if remaining > 0:
         sim.step(remaining)
     else:
-        print('Target already reached from checkpoint; nothing to run.')
+        print('Production target already reached from checkpoint; nothing to run.')
 
     # Save the checkpoint at the end of the simulation
     sim.saveCheckpoint('state_latest.chk')
