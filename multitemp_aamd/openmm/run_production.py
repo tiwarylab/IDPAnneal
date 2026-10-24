@@ -178,11 +178,22 @@ if __name__=='__main__':
     print('\n\n')
 
     
-    # Run production
-    print('Running dynamics ...')
-    
-    sim.step(int(runTime * freq_save))
-    
+    # Run production.
+    # runTime is the TOTAL target length (ns). After a checkpoint restart,
+    # sim.currentStep is restored to where the checkpoint left off, so we run
+    # only the REMAINING steps to reach the target -- not a fresh runTime each
+    # time. This makes the run idempotent under scavenger preempt/requeue:
+    # repeated restarts converge to exactly runTime ns instead of overshooting.
+    target_steps = int(round(runTime * freq_save))
+    done_steps = sim.currentStep
+    remaining = target_steps - done_steps
+    print(f'Target {target_steps} steps ({runTime} ns); '
+          f'already {done_steps} steps done; running {max(remaining,0)} more.')
+    if remaining > 0:
+        sim.step(remaining)
+    else:
+        print('Target already reached from checkpoint; nothing to run.')
+
     # Save the checkpoint at the end of the simulation
     sim.saveCheckpoint('state_latest.chk')
     # Save state at end as well !
