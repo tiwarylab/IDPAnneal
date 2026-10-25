@@ -58,3 +58,24 @@ cd runs/<system>/<run_id>/multitemp_aamd/rep_0/T_300 && sbatch production.sl
   from the last checkpoint on "Particle coordinate is NaN".
 - GROMACS prep is CPU + embarrassingly parallel (array), which scales to many
   centers better than a single GPU GROMACS build would.
+
+
+## Running the full campaign (many centers x temperatures)
+
+`launch_campaign.sh` is an **idempotent** launcher: re-run it periodically and it
+submits only the runs that are neither finished nor already queued. It converges
+to all-finished, which makes it safe for preemptible (scavenger) nodes.
+
+```bash
+./launch_campaign.sh ../runs/<system>/<system>.yaml           # submit all unfinished
+./launch_campaign.sh ../runs/<system>/<system>.yaml --dry-run # show what it would do
+```
+Per rep_<i>/T_<temp>: skips if `simulation.finished` exists, skips if a job is in
+the queue, otherwise submits `production.sl` (which resumes from
+`state_latest.chk`). A per-run `.resubmit_count` guards against a broken run being
+resubmitted forever (`--max-resubmit N`, default 20).
+
+production.sl has `#SBATCH --requeue`, so SLURM auto-requeues preempted jobs; the
+launcher is the safety net for runs that fully die. Thanks to the step-accounting
+in run_production.py, each run converges to exactly `prod_ns` regardless of how
+many times it is interrupted.

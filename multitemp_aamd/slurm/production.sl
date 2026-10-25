@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=aamd_prod
+#SBATCH --requeue
 #SBATCH --partition=scavenger
 #SBATCH --qos=scavenger
 #SBATCH -N 1
