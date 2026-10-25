@@ -1,0 +1,279 @@
+"""
+run_amino.py  --  module 4 (learning_thermodynamics) AMINO stage.
+
+Pipeline (matches the IN notebook, driven by config/amino.yaml):
+  1. discover MD trajectories from module 3 (runs/<sys>/<rid>/multitemp_aamd/
+     rep_<i>/T_<temp>/traj*.nc), temperatures discovered from the T_<temp> dirs.
+  2. CA (or CB) pairwise distance features.
+  3. CV filter: pooled over all (center,temp), using a STRIDED subset
+     (~cv_frames_per_traj per trajectory) so the CV pass is cheap; two modes:
+       cv_mode=threshold  -> keep CV >= cv_threshold (fixed)
+       cv_mode=target     -> auto-solve threshold to ~cv_target (short sys keep all)
+  4. write COLVAR .dat files (scaled 0..1) per (center,temp) over ALL frames.
+  5. AMINO (vendored) on those COLVAR files -> selected order parameters.
+  6. optional correlation pruning (ignore_correlated_feats).
+  7. SPIB prep: write scaled colvar .npy per (center,temp) + feature dicts.
+
+Outputs -> runs/<sys>/<rid>/learning_thermodynamics/amino/
+"""
+
+import os
+import sys
+import glob
+import pickle
+import argparse
+from itertools import combinations
+import numpy as np
+import mdtraj as md
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from af2amino import AMINO
+
+
+# --------------------------------------------------------------------------- #
+# trajectory discovery + loading (module-3 layout)
+# --------------------------------------------------------------------------- #
+def discover(mt_dir, traj_glob):
+    """Return {temp: {rep_index: [traj files]}} discovered from
+    rep_<i>/T_<temp>/<traj_glob>. Temperatures come from the T_<temp> dirs."""
+    out = {}
+    for rep in sorted(glob.glob(os.path.join(mt_dir, "rep_*"))):
+        i = int(os.path.basename(rep).split("_")[1])
+        for td in sorted(glob.glob(os.path.join(rep, "T_*"))):
+            T = int(os.path.basename(td).split("_")[1])
+            trajs = sorted(glob.glob(os.path.join(td, traj_glob)))
+            if trajs:
+                out.setdefault(T, {})[i] = (rep, trajs)
+    return out
+
+
+def protein_subset_top(rep_dir, topology):
+    """Load the per-rep topology and return the protein-subset mdtraj Topology
+    matching module-3's .nc (written with atomSubset 'not water')."""
+    full = md.load(os.path.join(rep_dir, topology))
+    sel = full.topology.select("not water")
+    return full.atom_slice(sel)
+
+
+def load_traj(rep_dir, trajs, topology, keep_frames, stride):
+    top = protein_subset_top(rep_dir, topology)
+    t = md.load(trajs, top=top.topology)
+    if t.unitcell_vectors is not None:
+        t = t.make_molecules_whole()
+    ca = t.topology.select("name CA")
+    t = t.superpose(t, 0, atom_indices=ca)
+    if keep_frames is not None:
+        t = t[:keep_frames]
+    if stride and stride > 1:
+        t = t[::stride]
+    return t
+
+
+# --------------------------------------------------------------------------- #
+# features
+# --------------------------------------------------------------------------- #
+def repr_atoms(top, atom_type):
+    if atom_type == "CA":
+        return top.select("name CA")
+    # CB, CA for glycine
+    ati = []
+    for i, res in enumerate(top.residues):
+        if str(res)[:3] == "GLY":
+            ati.append(top.select(f"name CA and resid {i}")[0])
+        else:
+            ati.append(top.select(f"name CB and resid {i}")[0])
+    return np.array(ati)
+
+
+def dist_features(traj, atom_type, pairs=None):
+    if pairs is None:
+        at = repr_atoms(traj.topology, atom_type)
+        pairs = np.array(list(combinations(at, 2)))
+    return md.compute_distances(traj, atom_pairs=pairs), pairs
+
+
+# --------------------------------------------------------------------------- #
+# CV selection
+# --------------------------------------------------------------------------- #
+def cv_select(cat, mode, cv_threshold, cv_target):
+    mean = cat.mean(0); std = cat.std(0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cv = np.where(mean != 0, std / mean, np.nan)
+    navail = int(np.sum(~np.isnan(cv)))
+    if mode == "threshold":
+        keep = np.where((~np.isnan(cv)) & (cv >= cv_threshold))[0]
+        print(f"[cv] mode=threshold cv>={cv_threshold}: keeps {len(keep)}/{navail}")
+        return keep, float(cv_threshold), cv
+    if navail <= cv_target:
+        keep = np.where(~np.isnan(cv))[0]
+        print(f"[cv] mode=target: available ({navail}) <= target; keep all {len(keep)}")
+        return keep, 0.0, cv
+    order = np.argsort(cv)[::-1]
+    keep = np.sort(order[:cv_target])
+    thr = float(cv[order[cv_target - 1]])
+    print(f"[cv] mode=target {cv_target}: thr={thr:.3f} keeps {len(keep)}/{navail}")
+    return keep, thr, cv
+
+
+# --------------------------------------------------------------------------- #
+# main
+# --------------------------------------------------------------------------- #
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mt-dir", required=True, help="module-3 multitemp_aamd dir")
+    ap.add_argument("--out-dir", required=True, help="learning_thermodynamics/amino out dir")
+    ap.add_argument("--config", required=True)
+    a = ap.parse_args()
+
+    import yaml
+    cfg = yaml.safe_load(open(a.config))
+    os.makedirs(a.out_dir, exist_ok=True)
+    atom_type = cfg.get("atom_type", "CA")
+    dt_ps = None  # inferred from traj if needed; keep_ns handled by frame count below
+
+    # discover trajectories + temperatures
+    byT = discover(a.mt_dir, cfg.get("traj_glob", "traj*.nc"))
+    if not byT:
+        raise FileNotFoundError(f"no trajectories under {a.mt_dir} (run module 3 first)")
+    temps = sorted(byT.keys())
+    reps = sorted({i for T in byT for i in byT[T]})
+    print(f"[discover] temps={temps}  centers={reps}")
+
+    # ---- frame budget: keep_ns -> frames. module-3 .nc saves every 0.05*freq_save
+    # steps = every 0.05 ns, so 200 ns -> 4000 frames. Expose as keep_frames.
+    keep_ns = cfg.get("keep_ns", 200)
+    frames_per_ns = 20            # .nc cadence: 0.05 ns/frame -> 20 frames/ns
+    keep_frames = int(keep_ns * frames_per_ns)
+    cv_fpt = cfg.get("cv_frames_per_traj", 1000)
+
+    # ---- PASS 1: CV-filter using STRIDED frames (cheap) ----
+    # stride chosen per-trajectory so each contributes ~cv_fpt frames
+    pairs = None
+    cv_blocks = []
+    for i in reps:
+        for T in temps:
+            if i not in byT[T]:
+                continue
+            rep_dir, trajs = byT[T][i]
+            # peek length to pick stride giving ~cv_fpt frames
+            t_full = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
+                               keep_frames, stride=1)
+            stride = max(1, t_full.n_frames // cv_fpt)
+            t = t_full[::stride]
+            d, pairs = dist_features(t, atom_type, pairs)
+            cv_blocks.append(d)
+    cat = np.concatenate(cv_blocks)
+    print(f"[cv-pass] pooled {cat.shape[0]} strided frames, {cat.shape[1]} pairs")
+    keep_idx, thr, cv = cv_select(cat, cfg.get("cv_mode", "threshold"),
+                                  cfg.get("cv_threshold", 0.13),
+                                  cfg.get("cv_target", 500))
+    sel_pairs = pairs[keep_idx]
+    headers = [f"f{k}" for k in range(len(keep_idx))]
+    print(f"[cv] selected {len(keep_idx)} features")
+
+    # scaling from the strided CV pass (min/range over selected features)
+    sel_cat = cat[:, keep_idx]
+    min_all = sel_cat.min(0); max_all = sel_cat.max(0); range_all = max_all - min_all
+    range_all[range_all == 0] = 1.0
+
+    af = a.out_dir
+    np.save(f"{af}/min_all.npy", min_all)
+    np.save(f"{af}/max_all.npy", max_all)
+    np.save(f"{af}/range_all.npy", range_all)
+    selected_features = {k: {"cov": float(cv[keep_idx[k]]),
+                             "pair": [int(sel_pairs[k][0]), int(sel_pairs[k][1])]}
+                         for k in range(len(keep_idx))}
+    with open(f"{af}/coeffvar_selected_features.pkl", "wb") as fi:
+        pickle.dump(selected_features, fi)
+
+    # ---- write COLVAR .dat over ALL frames (AMINO uses all frames) ----
+    colvar_files = []
+    for i in reps:
+        for T in temps:
+            if i not in byT[T]:
+                continue
+            rep_dir, trajs = byT[T][i]
+            t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
+                          keep_frames, stride=1)           # ALL frames
+            d, _ = dist_features(t, atom_type, sel_pairs)
+            scaled = (d - min_all) / range_all
+            fn = f"{af}/{i}_{T}.dat"
+            np.savetxt(fn, scaled, fmt="%2.5f",
+                       header=f"{' '.join(headers)}", comments="#! FIELDS ")
+            colvar_files.append(fn)
+    print(f"[colvar] wrote {len(colvar_files)} COLVAR files (all frames)")
+
+    # ---- AMINO (all frames via the COLVAR files) ----
+    amino = AMINO.from_file(colvar_files, n=int(cfg.get("amino_n", 100)),
+                            bins=int(cfg.get("amino_bins", 50)),
+                            kde_bandwidth=float(cfg.get("amino_kde_bandwidth", 0.02)),
+                            verbose=True)
+    result = amino.result
+    print(f"[amino] selected {len(result)} order parameters: {result}")
+
+    amino_sel = {fn: {"pair": selected_features[int(fn[1:])]["pair"]} for fn in result}
+    amino_pairs = np.array([amino_sel[k]["pair"] for k in amino_sel])
+
+    # ---- optional correlation pruning ----
+    if cfg.get("ignore_correlated_feats", False):
+        feats = []
+        for i in reps:
+            for T in temps:
+                if i not in byT[T]:
+                    continue
+                rep_dir, trajs = byT[T][i]
+                t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
+                              keep_frames, stride=1)
+                feats.append(md.compute_distances(t, atom_pairs=amino_pairs))
+        feats = np.concatenate(feats)
+        C = np.abs(np.corrcoef(feats.T))
+        thr_c = cfg.get("corr_threshold", 0.9)
+        keys = list(amino_sel.keys()); drop = set()
+        for xi, yi in zip(*np.where(C >= thr_c)):
+            if xi < yi and keys[yi] not in drop:
+                drop.add(keys[yi])
+        amino_sel = {k: v for k, v in amino_sel.items() if k not in drop}
+        amino_pairs = np.array([amino_sel[k]["pair"] for k in amino_sel])
+        print(f"[corr] pruned {len(drop)} correlated (>|{thr_c}|) -> {len(amino_sel)} kept")
+
+    # ---- SPIB prep: scaled colvar .npy per (center,temp) + feature dicts ----
+    spib_blocks = []
+    for i in reps:
+        for T in temps:
+            if i not in byT[T]:
+                continue
+            rep_dir, trajs = byT[T][i]
+            t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
+                          keep_frames, stride=1)
+            spib_blocks.append(md.compute_distances(t, atom_pairs=amino_pairs))
+    allf = np.concatenate(spib_blocks)
+    smin = allf.min(0); smax = allf.max(0); srange = smax - smin; srange[srange == 0] = 1.0
+    spib_dir = os.path.join(a.out_dir, "spib_inputs")
+    os.makedirs(spib_dir, exist_ok=True)
+    np.save(f"{spib_dir}/min_all.npy", smin)
+    np.save(f"{spib_dir}/max_all.npy", smax)
+    np.save(f"{spib_dir}/range_all.npy", srange)
+    with open(f"{spib_dir}/amino_selected_features.pkl", "wb") as fi:
+        pickle.dump(amino_sel, fi)
+    for i in reps:
+        for T in temps:
+            if i not in byT[T]:
+                continue
+            rep_dir, trajs = byT[T][i]
+            t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
+                          keep_frames, stride=1)
+            d = md.compute_distances(t, atom_pairs=amino_pairs)
+            np.save(f"{spib_dir}/colvar_{i}_{T}.npy", (d - smin) / srange)
+    print(f"[spib] wrote {len(reps)*len(temps)} scaled colvar .npy -> {spib_dir}")
+
+    # summary
+    with open(f"{af}/amino_summary.txt", "w") as fh:
+        fh.write(f"temps {temps}\ncenters {reps}\n")
+        fh.write(f"cv_mode {cfg.get('cv_mode')} threshold {thr} -> {len(keep_idx)} features\n")
+        fh.write(f"amino_n {cfg.get('amino_n')} -> {len(result)} OPs; "
+                 f"after corr-prune {len(amino_sel)}\n")
+    print(f"[done] AMINO stage complete -> {a.out_dir}")
+
+
+if __name__ == "__main__":
+    main()

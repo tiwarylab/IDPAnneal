@@ -1,0 +1,12 @@
+# AMINO stage env (CPU). Vendored AMINO needs only numpy, tqdm, mdtraj.
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - scipy
+  - mdtraj
+  - tqdm
+  - pyyaml
+  - matplotlib
+  - scikit-learn

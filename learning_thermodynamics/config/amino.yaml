@@ -1,0 +1,26 @@
+# Module 4 (learning_thermodynamics) -- AMINO part config. Examples; edit per system.
+
+# --- features ---
+atom_type: CA              # CA | CB(+CA for GLY) pairwise distances
+
+# --- CV feature selection (two modes, like the clustering module) ---
+cv_mode: threshold         # threshold (fixed cv_threshold) | target (auto to ~cv_target)
+cv_threshold: 0.13         # used when cv_mode: threshold
+cv_target: 500             # used when cv_mode: target (auto-solve); short systems keep all
+
+# --- trajectory loading ---
+# Temperatures are DISCOVERED from the MD run dirs (T_<temp>/), not set here.
+keep_ns: 200               # use at most this many ns of each trajectory (200 ns cap)
+cv_frames_per_traj: 1000   # for the CV-filter pass, stride each traj down to ~this many frames
+# AMINO itself uses ALL frames (no striding) of the CV-selected features.
+traj_glob: "traj*.nc"      # module-3 protein-subset trajectories
+topology: system.gro       # per-rep topology (protein subset selected at load)
+
+# --- AMINO ---
+amino_n: 100               # max order parameters AMINO considers (user-tunable)
+amino_bins: 50
+amino_kde_bandwidth: 0.02
+
+# --- correlation pruning (post-AMINO) ---
+ignore_correlated_feats: false
+corr_threshold: 0.9
