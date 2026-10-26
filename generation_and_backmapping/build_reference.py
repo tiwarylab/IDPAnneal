@@ -42,6 +42,69 @@ def spib_labels_unique(spib_labels):
 # -------------------------------------------------------------------------------------
 
 
+
+# ------------------- trained-SPIB projection (for --project-spib / validation) -------------------
+# Projects NEW MD (not part of SPIB training) through the SPIB model trained on
+# the training MD, so validation.pkl lives in the SAME latent space as training.pkl.
+
+def _relu(x):
+    return np.maximum(0, x)
+
+
+def load_spib_model(prefix, checkpoint=None, device="cpu"):
+    """Load the trained SPIB encoder (.npy) + decoder (from the checkpoint
+    state_dict). prefix is the SPIB output prefix; checkpoint defaults to
+    <prefix>cpt0/IB_final_cpt.pt."""
+    import torch
+    if checkpoint is None:
+        checkpoint = f"{prefix}cpt0/IB_final_cpt.pt"
+    enc_w = np.load(prefix + "z_mean_encoder_weight0.npy")
+    enc_b = np.load(prefix + "z_mean_encoder_bias0.npy")
+    sd = torch.load(checkpoint, map_location=device, weights_only=False)["state_dict"]
+    dec_idx = sorted({int(k.split(".")[1]) for k in sd
+                      if k.startswith("decoder.") and k.endswith(".weight")})
+    dec = [(sd[f"decoder.{i}.weight"].cpu().numpy(),
+            sd[f"decoder.{i}.bias"].cpu().numpy()) for i in dec_idx]
+    return {"enc_w": enc_w, "enc_b": enc_b, "dec": dec}
+
+
+def colvar_to_latent(colvar, model):
+    """colvar features -> SPIB latent (encoder_mean): z = x @ W.T + b."""
+    return np.asarray(colvar) @ model["enc_w"].T + model["enc_b"]
+
+
+def spib_labels_from_latent(z, model):
+    """SPIB state label per frame: run the decoder MLP (ReLU between Linear
+    layers), argmax over the logits (the 100-state space)."""
+    h = np.asarray(z)
+    dec = model["dec"]
+    for i, (W, b) in enumerate(dec):
+        h = h @ W.T + b
+        if i < len(dec) - 1:
+            h = _relu(h)
+    return np.argmax(h, axis=1)
+
+
+def amino_colvar_on_traj(t, features_pkl, ref_subtop, scaling_dir, atom_type="CA"):
+    """Compute the AMINO-selected order parameters on an mdtraj trajectory,
+    scaled by the TRAINING min/range -- the same features/scaling SPIB trained
+    on. Returns (n_frames, n_features)."""
+    import pickle
+    import mdtraj as md
+    ca_ref = list(ref_subtop.select("name %s" % atom_type))
+    ca_pos = {a: k for k, a in enumerate(ca_ref)}
+    feats = pickle.load(open(features_pkl, "rb"))
+    keys = list(feats)                               # NATIVE order = colvar column order
+    ca_t = t.topology.select("name %s" % atom_type)
+    pairs = np.array([[ca_t[ca_pos[feats[k]["pair"][0]]],
+                       ca_t[ca_pos[feats[k]["pair"][1]]]] for k in keys])
+    d = md.compute_distances(t, pairs)
+    mn = np.load(os.path.join(scaling_dir, "min_all.npy"))
+    rg = np.load(os.path.join(scaling_dir, "range_all.npy"))
+    return (d - mn) / rg
+# -------------------------------------------------------------------------------------------------
+
+
 def load_tm_manifest(spib_dir):
     """Read the SPIB tm_manifest.json: the (traj -> temp, center) mapping."""
     with open(os.path.join(spib_dir, "tm_manifest.json")) as fh:
@@ -83,6 +146,11 @@ def main():
     ap.add_argument("--spib-dir", default=None, help="SPIB output dir (overrides config)")
     ap.add_argument("--md-root", default=None, help="MD trajectories root (overrides config)")
     ap.add_argument("--out", default=None, help="output training.pkl (overrides config)")
+    ap.add_argument("--project-spib", action="store_true",
+                    help="project NEW MD through the trained SPIB (for validation.pkl): "
+                         "compute AMINO OPs, scale by training min/range, apply the "
+                         "trained encoder+decoder for spib1/spib2/spib_label. Without "
+                         "this, SPIB latents are read from the SPIB output (training.pkl).")
     a = ap.parse_args()
 
     import yaml
@@ -102,7 +170,20 @@ def main():
 
     manifest = load_tm_manifest(spib_dir)
     prefix = spib_prefix(os.path.join(spib_dir, "SPIB"))
-    print(f"[ref] {len(manifest)} trajectories; layout={layout}")
+    print(f"[ref] {len(manifest)} trajectories; layout={layout}"
+          + (" [project-spib: trained-SPIB projection]" if a.project_spib else ""))
+
+    # for --project-spib: load the trained SPIB model + AMINO features + training scaling
+    spib_model = ref_subtop = features_pkl = scaling_dir = None
+    if a.project_spib:
+        spib_model = load_spib_model(prefix)
+        features_pkl = cfg.get("amino_features",
+                               os.path.join(spib_dir, "spib_inputs",
+                                            "amino_selected_features.pkl"))
+        scaling_dir = cfg.get("amino_scaling_dir",
+                              os.path.join(spib_dir, "spib_inputs"))
+        print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
+              f"features={os.path.basename(features_pkl)}")
 
     reference = {}
     for e in manifest:
@@ -115,29 +196,39 @@ def main():
         if not (os.path.isfile(traj_f) and os.path.isfile(top_f)):
             print(f"[ref] WARNING skip (missing MD): {traj_f}"); continue
 
-        # SPIB latents + labels for this traj
-        spib1spib2 = np.load(f"{prefix}traj{k}_mean_representation0.npy")  # (nf, 2)
-        labels = np.load(f"{prefix}traj{k}_labels0.npy")                  # (nf, nstates)
-        spib_label = np.asarray(spib_labels_unique(labels))
-
-        # MD observables -- load traj against the selection-subset of the topology
-        # so the topology atom count matches the stripped trajectory.
+        # load the MD trajectory (both modes need it for rg/dssp/e2e). For the
+        # trained-SPIB projection we also keep the not-water subset (the AMINO
+        # feature atoms live there), so compute colvars BEFORE protein-slicing.
         if top_f not in _subset_top_cache:
             full = md.load(top_f)
             _subset_top_cache[top_f] = full.atom_slice(full.topology.select(top_selection))
         subtop = _subset_top_cache[top_f]
-        t = md.load(traj_f, top=subtop)
-        sel = t.topology.select(prot_selection)
-        t = t.atom_slice(sel)
-        nf = t.n_frames
+        t_sub = md.load(traj_f, top=subtop)                  # not-water subset (AMINO space)
+        nf = t_sub.n_frames
         if keep_frames is not None:
             nf = min(nf, int(keep_frames))
-            t = t[:nf]
-        # align frame counts across SPIB + MD (use the min); warn on mismatch
-        n = min(nf, len(spib1spib2), len(spib_label))
-        if not (nf == len(spib1spib2) == len(spib_label)):
+            t_sub = t_sub[:nf]
+
+        if a.project_spib:
+            # trained-SPIB projection: AMINO OPs -> training scaling -> encoder/decoder
+            colvar = amino_colvar_on_traj(t_sub, features_pkl,
+                                          subtop, scaling_dir)
+            z = colvar_to_latent(colvar, spib_model)
+            spib1spib2 = z
+            spib_label = np.asarray(spib_labels_from_latent(z, spib_model))
+        else:
+            # training.pkl: read SPIB's own representations + labels for this traj
+            spib1spib2 = np.load(f"{prefix}traj{k}_mean_representation0.npy")
+            labels = np.load(f"{prefix}traj{k}_labels0.npy")
+            spib_label = np.asarray(spib_labels_unique(labels))
+
+        # protein-only for rg/dssp/e2e
+        t = t_sub.atom_slice(t_sub.topology.select(prot_selection))
+        # align frame counts (use the min); warn on mismatch
+        n = min(t.n_frames, len(spib1spib2), len(spib_label))
+        if not (t.n_frames == len(spib1spib2) == len(spib_label)):
             print(f"[ref] NOTE T={temp} center={center}: frame counts differ "
-                  f"(MD {nf}, spib {len(spib1spib2)}, labels {len(spib_label)}) "
+                  f"(MD {t.n_frames}, spib {len(spib1spib2)}, labels {len(spib_label)}) "
                   f"-> using first {n}")
         t = t[:n]
         rg = md.compute_rg(t)

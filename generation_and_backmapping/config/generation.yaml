@@ -26,3 +26,7 @@ sample_pressures: [0]
 # --- backmapping ---
 backmap_max_distance: 0.5       # latent-space acceptance cutoff (standardized units)
 emit_structures: false          # also write matched frames as a trajectory per temp
+
+# --- validation.pkl (build_reference --project-spib) ---
+# amino_features:    <spib_dir>/spib_inputs/amino_selected_features.pkl   (default)
+# amino_scaling_dir: <spib_dir>/spib_inputs                              (default)
