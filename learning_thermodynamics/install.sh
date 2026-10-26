@@ -27,7 +27,7 @@ fi
 "$MM" run -p "$ENV" python -c "
 import sys
 import numpy, scipy, sklearn, matplotlib, yaml, tqdm
-import mdtraj; print('mdtraj', mdtraj.version.version)
+import mdtraj; print('mdtraj', mdtraj.__version__)
 import torch; print('torch', torch.__version__, 'cuda-avail', torch.cuda.is_available())
 import einops; print('einops', einops.__version__)
 sys.path.insert(0, '$MODULE/amino'); from amino import AMINO
