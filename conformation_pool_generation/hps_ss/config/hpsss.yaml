@@ -9,8 +9,15 @@ forcefield: stats_module.dat   # HPS-SS per-residue parameters (ships with the m
 # --- run ---
 temperature: 300               # K
 dt_factor: 10                  # dt = dt_factor * 0.020455814925 fs
-equil_steps: 100000            # short equilibration (bonds + pair only)
-production_steps: 30000000     # production (full SS force field)
+fire_steps: 0                  # optional FIRE energy minimization before equilibration
+                               # (relaxes the initial straight chain; 0 = off).
+                               # Set e.g. 10000 if using short equil_steps.
+equil_steps: 100000            # equilibration (bonds + pair only). Keep this
+                               # substantial: the chain starts as a straight line
+                               # and needs relaxing before the full SS force field,
+                               # or production can blow up (NaN). ~100k is safe.
+production_steps: 30000000     # total production = 300 ns at ~10 fs/step
+discard_steps: 10000000        # burn-in NOT recorded = first 100 ns
 seed: 12341
 limit_hours: 48                # wall-clock cap for the production run
 
@@ -24,5 +31,6 @@ angle_e_alpha: 4.3            # SS angle potential helix-basin depth
 
 # --- output cadence ---
 log_period: 10000
-dump_period: 10000             # Production_dump.dcd frame period
+dump_period: 10000             # frames saved over the kept window (300-100=200 ns):
+                               # (30e6 - 10e6) / 10000 = 2000 frames
 restart_period: 10000

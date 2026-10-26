@@ -19,7 +19,7 @@ else
   echo "building hoomd-env (HOOMD-blue v2 + gsd + numpy + pyyaml)"
   # pin HOOMD v2.9.* for the v2 API (the deprecated module the generator uses)
   "$MM" create -y -p "$ENV" -c conda-forge \
-    python=3.9 "hoomd=2.9.*" gsd numpy pyyaml
+    python=3.9 "hoomd=2.9.*" "gsd=2.*" numpy pyyaml
 fi
 
 # verify the v2 API the generator needs is present

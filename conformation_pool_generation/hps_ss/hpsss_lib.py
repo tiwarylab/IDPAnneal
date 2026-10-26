@@ -98,7 +98,9 @@ def build_single_chain(seq_three, aalist, aakeys, box_pad=50.0):
     chain_id = [aakeys.index(name) for name in seq_three]
     n = len(chain_id)
 
-    s = gsd.hoomd.Snapshot()
+    # gsd renamed Snapshot -> Frame in newer versions; support both
+    _Frame = getattr(gsd.hoomd, "Frame", None) or gsd.hoomd.Snapshot
+    s = _Frame()
     s.particles.N = n
     s.particles.types = aakeys
     s.particles.typeid = chain_id

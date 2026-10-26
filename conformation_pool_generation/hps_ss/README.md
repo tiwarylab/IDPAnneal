@@ -29,6 +29,21 @@ Convert a frame to PDB:
 python gsd2pdb.py --gsd hpsss_out/system.gsd --seq <three-letter-seq> --out frame0.pdb
 ```
 
+## Time and frames
+At the default settings the timestep is ~10 fs, so `production_steps: 30000000`
+is 300 ns. `discard_steps` is a burn-in that is run but not recorded (default
+`10000000` = the first 100 ns), and frames are then saved every `dump_period`
+steps over the remaining window. The defaults record 2000 frames over the last
+200 ns: `(30000000 - 10000000) / 10000 = 2000`. Set `discard_steps: 0` to record
+the whole production.
+
+## Note on equilibration
+The chain is built as a straight line and must be relaxed before the full
+secondary-structure force field is applied in production. Keep `equil_steps`
+substantial (~100,000); too little equilibration can make production blow up
+(NaN positions). Alternatively set `fire_steps` to run a FIRE energy
+minimization first.
+
 ## Configuration
 `config/hpsss.yaml` -- examples. Main keys: `temperature`, `production_steps`,
 `equil_steps`, `dt_factor`, `seed`, `box_pad`, `pair_epsilon`, `debye_kappa`,
