@@ -1,11 +1,17 @@
 # IDPAnneal
 
 A modular framework for generating and validating conformational ensembles of
-intrinsically disordered proteins (IDPs). Starting from a sequence, IDPAnneal
-builds a diverse conformational pool, runs multi-temperature all-atom molecular
-dynamics, learns a low-dimensional thermodynamic model of the protein's
-conformational landscape, and uses that model to generate new ensembles at any
-temperature — backmapped to physically realistic structures.
+intrinsically disordered proteins (IDPs) across different environmental
+conditions. Starting from a sequence, IDPAnneal builds a diverse conformational
+pool, runs all-atom molecular dynamics across a range of conditions, learns a
+low-dimensional thermodynamic model of the protein's conformational landscape,
+and uses that model to generate new ensembles at conditions not simulated
+directly — backmapped to physically realistic structures.
+
+The current pipeline conditions on temperature. The underlying generative model
+(exponentially tilted Thermodynamic Maps) also supports pressure and chemical
+potential, and combinations of these, so the framework extends naturally to
+other environmental variables.
 
 ## Pipeline
 
@@ -167,3 +173,39 @@ complete reference; the keys most often tuned per system are:
   system-specific values.
 - **Reproducible defaults.** Where a choice affects correctness, the default is
   the safe one.
+
+## References
+
+The framework integrates the following methods. Please cite the relevant papers
+when using IDPAnneal.
+
+**Order parameters, reaction coordinate, and generative model (module 4):**
+- AMINO — P. Ravindra, Z. Smith, P. Tiwary, "Automatic mutual information noise
+  omission (AMINO): generating order parameters for molecular systems,"
+  *Molecular Systems Design & Engineering* **5**, 339–348 (2020).
+  DOI: 10.1039/C9ME00115H
+- SPIB — D. Wang, P. Tiwary, "State predictive information bottleneck,"
+  *Journal of Chemical Physics* **154**, 134111 (2021).
+  arXiv:2011.10127
+- Thermodynamic Maps — L. Herron, K. Mondal, J. S. Schneekloth, P. Tiwary,
+  "Inferring phase transitions and critical exponents from limited observations
+  with thermodynamic maps," *PNAS* **121** (52), e2321971121 (2024).
+  DOI: 10.1073/pnas.2321971121
+- Exponentially Tilted Thermodynamic Maps (expTM) — the temperature/pressure/
+  chemical-potential-conditioned generative model used here.
+  arXiv:2503.15080
+
+**Conformational pool generation (module 1):**
+- ColabFold — M. Mirdita, K. Schütze, Y. Moriwaki, L. Heo, S. Ovchinnikov,
+  M. Steinegger, "ColabFold: making protein folding accessible to all,"
+  *Nature Methods* **19**, 679–682 (2022). DOI: 10.1038/s41592-022-01488-1
+- AlphaFold2 — J. Jumper et al., "Highly accurate protein structure prediction
+  with AlphaFold," *Nature* **596**, 583–589 (2021).
+  DOI: 10.1038/s41586-021-03819-2
+- CALVADOS — G. Tesei, K. Lindorff-Larsen, "Improved predictions of phase
+  behaviour of intrinsically disordered proteins by tuning the interaction
+  range," *Open Research Europe* **2**, 94 (2022).
+  DOI: 10.12688/openreseurope.14967.2
+- cg2all (backmapping) — L. Heo, M. Feig, "One bead per residue can describe all-
+  atom protein structures," *Structure* **32**, 97–111 (2024).
+  DOI: 10.1016/j.str.2023.10.013
