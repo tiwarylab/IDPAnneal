@@ -1,8 +1,13 @@
 # Module 1: conformation_pool_generation
 
-Generate IDP conformational ensembles from a FASTA, via two generators:
+Generate IDP conformational ensembles from a sequence, via three complementary
+generators:
 - **ColabFold** (AF2 reduced-MSA) -> AF2sample.dcd + AF2sample_top.pdb (per depth)
 - **CALVADOS2** + **cg2all** backmap -> traj_AA.dcd + top_AA.pdb
+- **HPS-SS** coarse-grained model (Rizuan et al. 2022), run with HOOMD-blue, in
+  the `hps_ss/` subdirectory -> a CG trajectory for backmapping. See
+  `hps_ss/README.md`. This generator runs locally with HOOMD v2 and is
+  installed/run independently of the cluster stages.
 
 Outputs: `runs/<system>/<run_id>/conformation_pool/`
 

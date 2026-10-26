@@ -185,8 +185,8 @@ work when using IDPAnneal. Full BibTeX entries are in [`references.bib`](referen
 - CALVADOS — Tesei & Lindorff-Larsen, *Open Res. Eur.* (2023) [`tesei2023improved`];
   Tesei et al., *PNAS* (2021) [`tesei2021accurate`]
 - cg2all backmapping — Heo & Feig, *Structure* (2024) [`heo2024one`]
-- HOOMD-blue — Anderson et al., *Comput. Mater. Sci.* (2020) [`anderson2020hoomd`]
-  (the HPS-SS coarse-grained generator — Rizuan et al., *JCIM* — will be added)
+- HPS-SS coarse-grained model — Rizuan et al., *JCIM* (2022) [`rizuan2022developing`],
+  run with HOOMD-blue — Anderson et al., *Comput. Mater. Sci.* (2020) [`anderson2020hoomd`]
 
 **Multi-temperature all-atom MD (module 3)**
 - OpenMM — Eastman et al., *PLoS Comput. Biol.* (2017) [`eastman2017openmm`]

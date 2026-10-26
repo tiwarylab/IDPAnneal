@@ -60,3 +60,9 @@ the generator uses), gsd, numpy, and pyyaml. Runs on CPU.
 ## Requirements
 HOOMD-blue v2 (with `hoomd.deprecated`), gsd, numpy, pyyaml. HOOMD v3/v4 will not
 work -- the generator uses the v2 API. Runs on CPU.
+
+## Reference
+HPS-SS bonded potentials: Rizuan, Jovic, Phan, Kim & Mittal, "Developing bonded
+potentials for a coarse-grained model of intrinsically disordered proteins,"
+*J. Chem. Inf. Model.* 62, 4474-4485 (2022). Run with HOOMD-blue (Anderson et
+al., *Comput. Mater. Sci.* 2020).
