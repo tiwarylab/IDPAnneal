@@ -26,9 +26,11 @@ key to making the comparison valid.
         --out <...>/validation.pkl
 
 ## Notebooks (faithful ports, deduplicated)
-- compare_rg.ipynb      -- Rg vs temperature + Rg distributions, all three ensembles
-- (compare_dssp.ipynb)  -- secondary-structure fractions vs T (from raw dssp codes)   [next]
-- (compare_fes_states.ipynb) -- FES in SPIB space + state populations                 [next]
+- compare_rg.ipynb          -- Rg vs temperature + Rg distributions, all three ensembles
+- compare_dssp.ipynb        -- helix/beta/coil fractions vs T (from raw dssp codes),
+                               plus per-residue helix/beta propensity
+- compare_fes_states.ipynb  -- FES in SPIB space (-log H contours) + per-temperature
+                               state populations (table + lines)
 
 ## helpers.py
 Shared: dssp_to_fractions, spib_labels_unique (your exact functions), pickle
