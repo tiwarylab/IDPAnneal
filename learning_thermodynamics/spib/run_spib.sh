@@ -11,8 +11,8 @@ source "$FRAMEWORK/shared/paths.sh"
 : "${RUNS:?set RUNS}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"
-AENV="$MODULE/tools/amino-env"      # prep uses sklearn (CPU) -> amino-env is fine
-SENV="$MODULE/tools/spib-tm-env"
+AENV="$MODULE/tools/idp-env"      # prep uses sklearn (CPU) -> idp-env is fine
+SENV="$MODULE/tools/idp-env"
 SPIB_SRC="$MODULE/spib/spib_src"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/spib.yaml"

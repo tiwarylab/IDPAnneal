@@ -1,0 +1,20 @@
+# Single combined env for IDPAnneal learning_thermodynamics + generation_and_backmapping.
+# mdtraj + scipy + sklearn (AMINO, SPIB prep/analysis, build_reference, backmap)
+# + pytorch(+CUDA) + einops (SPIB training, TM training, TM sampling).
+# CUDA 12.x runs on the L40S / CUDA 13.x driver (driver is backward-compatible).
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pytorch
+  - pytorch-cuda=12.1
+  - einops
+  - numpy
+  - scipy
+  - mdtraj
+  - scikit-learn
+  - matplotlib
+  - pyyaml
+  - tqdm

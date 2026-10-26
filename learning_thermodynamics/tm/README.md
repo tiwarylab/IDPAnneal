@@ -29,7 +29,7 @@ are skipped (strict=false) rather than crashing or being mislabeled by position.
 The original positional traj<index> loader is kept for back-compat.
 
 ## Install
-`../install.sh` builds `spib-tm-env` (torch + CUDA + einops), shared by SPIB and TM.
+`../install.sh` builds `idp-env` (torch + CUDA + einops), shared by SPIB and TM.
 
 ## Run (training)
 ```bash

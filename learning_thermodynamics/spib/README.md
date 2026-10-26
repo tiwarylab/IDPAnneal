@@ -20,7 +20,7 @@ discovered temps/centers -- not hardcoded). The AMINO stage stops at producing
 the selected-OP colvars; everything SPIB-specific is in this stage.
 
 ## Install
-`../install.sh` builds both envs: `amino-env` (CPU, prep) and `spib-env`
+`../install.sh` builds both envs: `idp-env` (CPU, prep) and `idp-env`
 (GPU, torch+CUDA, training).
 
 ## Run
@@ -39,5 +39,5 @@ Or interactively: `spib_prep.ipynb` (PCA/KMeans labels + plots), then submit `sp
 
 ## Notes
 - No redundant colvar copy: SPIB reads AMINO's colvars directly (config.ini points at them).
-- SPIB needs a GPU (spib-env). Prep (PCA/KMeans) is CPU.
+- SPIB needs a GPU (idp-env). Prep (PCA/KMeans) is CPU.
 - TM is the next stage, consuming SPIB's output.

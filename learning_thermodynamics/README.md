@@ -24,7 +24,7 @@ next stage's input, by an explicit contract rather than re-derivation.
 ## Install
 ```bash
 cd ../shared && cp paths.sh.template paths.sh && $EDITOR paths.sh   # if not done
-cd ../learning_thermodynamics && ./install.sh      # amino-env (CPU) + spib-tm-env (GPU)
+- single `idp-env` (mdtraj + torch + einops) for all stages
 ```
 
 ## Run

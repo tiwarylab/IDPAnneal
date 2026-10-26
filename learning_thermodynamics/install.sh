@@ -1,7 +1,8 @@
 #!/bin/bash
-# install.sh -- build both learning_thermodynamics envs under ./tools/:
-#   amino-env : CPU (vendored AMINO: numpy, mdtraj, tqdm, sklearn)
-#   spib-env  : GPU (torch + CUDA) for SPIB training
+# install.sh -- build the single combined IDPAnneal env under ./tools/idp-env:
+#   mdtraj + scipy + sklearn + matplotlib (AMINO, SPIB prep/analysis, build_reference, backmap)
+#   + pytorch(+CUDA) + einops           (SPIB training, TM training, TM sampling)
+# One env for the whole learning_thermodynamics + generation_and_backmapping pipeline.
 set -euo pipefail
 MODULE="$(cd "$(dirname "$0")" && pwd)"
 FRAMEWORK="$(cd "$MODULE/.." && pwd)"
@@ -9,19 +10,28 @@ FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 source "$FRAMEWORK/shared/paths.sh"
 : "${MAMBA_BIN:?set MAMBA_BIN in shared/paths.sh}"
 MM="$MAMBA_BIN"
-AENV="$MODULE/tools/amino-env"; SENV="$MODULE/tools/spib-tm-env"
+ENV="$MODULE/tools/idp-env"
 mkdir -p "$MODULE/tools"
 
-# 1) AMINO env (CPU)
-if [ -d "$AENV" ]; then echo "[1/2] amino-env exists -> skip";
-else echo "[1/2] amino-env (CPU)"; "$MM" create -y -p "$AENV" -c conda-forge \
-  python=3.11 numpy scipy mdtraj tqdm pyyaml matplotlib scikit-learn; fi
-"$MM" run -p "$AENV" python -c "import sys; sys.path.insert(0,'$MODULE/amino'); from amino import AMINO; print('amino-env + vendored AMINO OK')"
+if [ -d "$ENV" ]; then
+  echo "idp-env exists -> skip (delete tools/idp-env to rebuild)"
+else
+  echo "building idp-env (mdtraj + pytorch-cuda + einops; combined solve)"
+  "$MM" create -y -p "$ENV" -c pytorch -c nvidia -c conda-forge \
+    python=3.11 \
+    pytorch pytorch-cuda=12.1 einops \
+    numpy scipy mdtraj scikit-learn matplotlib pyyaml tqdm
+fi
 
-# 2) SPIB env (GPU, torch)
-if [ -d "$SENV" ]; then echo "[2/2] spib-tm-env exists -> skip";
-else echo "[2/2] spib-tm-env (GPU torch + einops, for SPIB + TM)"; "$MM" create -y -p "$SENV" \
-  -c pytorch -c nvidia -c conda-forge \
-  python=3.11 pytorch pytorch-cuda=12.1 numpy scikit-learn matplotlib einops pyyaml tqdm scipy; fi
-"$MM" run -p "$SENV" python -c "import torch; print('spib-tm-env torch', torch.__version__, 'cuda-avail', torch.cuda.is_available())"
-echo "=== learning_thermodynamics install complete: amino-env + spib-env ==="
+# verify every stage's imports in the one env
+"$MM" run -p "$ENV" python -c "
+import sys
+import numpy, scipy, sklearn, matplotlib, yaml, tqdm
+import mdtraj; print('mdtraj', mdtraj.version.version)
+import torch; print('torch', torch.__version__, 'cuda-avail', torch.cuda.is_available())
+import einops; print('einops', einops.__version__)
+sys.path.insert(0, '$MODULE/amino'); from amino import AMINO
+sys.path.insert(0, '$MODULE/tm/thermodynamic-maps/src'); import tm.core.loader, tm.architectures.unet_1d
+print('idp-env OK: AMINO + SPIB + TM (thermodynamic-maps) + mdtraj all import')
+"
+echo "=== install complete: single idp-env (learning_thermodynamics + generation_and_backmapping) ==="

@@ -1,0 +1,26 @@
+# Module 5 -- generation_and_backmapping config. Examples; edit per system.
+
+# --- inputs (set by run_generation.sh from the run file) ---
+# spib_dir: runs/<system>/<run_id>/learning_thermodynamics/spib   (tm_manifest.json, SPIB/)
+# tm_dir:   runs/<system>/<run_id>/learning_thermodynamics/tm     (models/, run_metadata.pt)
+# md_root:  runs/<system>/<run_id>/multitemp_aamd                 (rep_<i>/T_<T>/)
+
+# --- reference (training.pkl) build ---
+md_layout: framework            # framework (rep_<i>/T_<T>/) | legacy (rep_<i>/openmm_<T>/)
+protein_selection: "protein"    # atoms kept for rg/dssp/e2e
+md_selection: "not water"
+keep_frames: 4000               # cap per traj to align with SPIB (200 ns); null = all
+# reference_out: .../training.pkl   # default: <spib_dir>/training.pkl
+
+# --- generation (sample_tm) ---
+seeds: [42]                     # which trained TM seed models to sample (same as training)
+num_samples: 100000             # per temperature
+sample_batch_size: 250
+control_strength: 1.0
+# temperatures: default = the 6 MD training temps; user can add more, e.g.:
+# sample_temperatures: [280, 290, 300, 310, 320, 330, 340, 360, 380, 400, 420, 440, 460]
+sample_pressures: [0]
+
+# --- backmapping ---
+backmap_max_distance: 0.5       # latent-space acceptance cutoff (standardized units)
+emit_structures: false          # also write matched frames as a trajectory per temp
