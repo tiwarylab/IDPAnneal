@@ -1,0 +1,184 @@
+"""
+analyze_spib.py  --  module 4 (learning_thermodynamics) SPIB analysis.
+
+Reads a trained SPIB run (the SPIB/ output dir from prep_spib.py + SPIB training)
+and produces:
+  1. IB-space scatter: initial labels vs converged labels + free energy (-log H)
+  2. converged states colored by actual state id (with legend)
+  3. the number of non-zero (occupied) SPIB states
+  4. per-temperature free-energy subplots in the IB space
+
+Inputs come from the SPIB output dir:
+    SPIB/<prefix>_traj<k>_mean_representation0.npy   per-traj 2D IB representation
+    SPIB/<prefix>_traj<k>_labels0.npy                per-traj converged one-hot labels
+    pca_labels/labels_<k>_pca.npy                    initial one-hot labels
+The colvar file order (temp-major) is taken from config.ini's traj_data list, so
+each trajectory's temperature is known for the per-temp plots.
+"""
+
+import os
+import re
+import glob
+import argparse
+import configparser
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+
+def find_prefix(spib_dir):
+    """Find the SPIB output prefix (Unweighted_d=..._learn=..._) in spib_dir."""
+    hits = glob.glob(os.path.join(spib_dir, "*_z_mean_encoder_weight0.npy"))
+    if not hits:
+        raise FileNotFoundError(f"no SPIB output (*_z_mean_encoder_weight0.npy) in {spib_dir}")
+    base = os.path.basename(hits[0])
+    return os.path.join(spib_dir, base[: -len("z_mean_encoder_weight0.npy")])
+
+
+def temps_from_config(config_ini):
+    """Parse the traj_data list from config.ini and return a per-trajectory temp
+    array (temperature parsed from each colvar_<i>_<T>.npy filename)."""
+    cfg = configparser.ConfigParser(allow_no_value=True)
+    cfg.optionxform = str
+    cfg.read(config_ini)
+    raw = cfg.get("Data", "traj_data").replace("[", "").replace("]", "").split(",")
+    temps = []
+    for p in raw:
+        m = re.search(r"colvar_\d+_(\d+)\.npy", os.path.basename(p.strip()))
+        temps.append(int(m.group(1)) if m else -1)
+    return np.array(temps)
+
+
+def spib_color(onehot):
+    """Map one-hot labels to a compact 0..K-1 color index (stable, sorted)."""
+    c = np.where(onehot == 1)[1]
+    sets = sorted(set(c.tolist()))
+    d = {s: i for i, s in enumerate(sets)}
+    return np.array([d[x] for x in c])
+
+
+def free_energy(x, y, bins=100):
+    h, xe, ye = np.histogram2d(x, y, bins=bins)
+    xe = (xe[:-1] + xe[1:]) / 2
+    ye = (ye[:-1] + ye[1:]) / 2
+    f = -np.log(h)
+    f -= np.min(f)
+    return xe, ye, f
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--spib-out", required=True,
+                    help="SPIB output dir (holds SPIB/, pca_labels/, config.ini)")
+    ap.add_argument("--dt-frames", type=float, default=100,
+                    help="lag in frames (for titles; ns = dt*0.05)")
+    ap.add_argument("--bins", type=int, default=100)
+    a = ap.parse_args()
+
+    spib_dir = os.path.join(a.spib_out, "SPIB")
+    config_ini = os.path.join(a.spib_out, "config.ini")
+    labels_dir = os.path.join(a.spib_out, "pca_labels")
+    prefix = find_prefix(spib_dir)
+    temps = temps_from_config(config_ini)
+    n_traj = len(temps)
+    dt_ns = a.dt_frames * 0.05
+    print(f"[analyze] {n_traj} trajectories, temps={sorted(set(int(t) for t in temps))}, dt={dt_ns} ns")
+
+    # load per-traj representation + converged labels + initial labels
+    lspace_all, spib_labels_all, init_labels_all, start_pts, traj_temp = [], [], [], [], []
+    for ii in range(n_traj):
+        lspace = np.load(f"{prefix}traj{ii}_mean_representation0.npy")
+        sp = np.load(f"{prefix}traj{ii}_labels0.npy")
+        init = np.load(os.path.join(labels_dir, f"labels_{ii}_pca.npy"))
+        lspace_all.append(lspace)
+        spib_labels_all.append(sp)
+        init_labels_all.append(init)
+        start_pts.append(lspace[0, :])
+        traj_temp.append(np.full(lspace.shape[0], temps[ii]))
+    lspace_all = np.concatenate(lspace_all)
+    spib_labels_all = np.concatenate(spib_labels_all)
+    init_labels_all = np.concatenate(init_labels_all)
+    traj_temp = np.concatenate(traj_temp)
+
+    # ---- state count (the stop-line result) ----
+    n_spib_labels = int(np.count_nonzero(spib_labels_all.sum(axis=0)))
+    print(f"[analyze] Total non-zero states: {n_spib_labels}")
+    with open(os.path.join(a.spib_out, "state_count.txt"), "w") as fh:
+        fh.write(f"non_zero_states {n_spib_labels}\n")
+
+    # ---- plot 1: initial vs converged labels + free energy ----
+    ca = spib_color(spib_labels_all)
+    ca_init = spib_color(init_labels_all)
+    xe, ye, f = free_energy(lspace_all[:, 0], lspace_all[:, 1], a.bins)
+    mx = np.max(f[f != np.inf]); lvls = np.arange(0, mx, 0.8)
+
+    fig = plt.figure(figsize=(12, 3))
+    ax = plt.subplot(1, 3, 1)
+    sc = ax.scatter(lspace_all[:, 0], lspace_all[:, 1], s=5, c=ca_init, cmap="viridis", alpha=0.4)
+    plt.colorbar(sc, ax=ax, label="Initial labels"); ax.set_title(f"dt = {dt_ns} ns")
+    ax.set_xlabel("$IB_1$"); ax.set_ylabel("$IB_2$")
+    ax = plt.subplot(1, 3, 2)
+    sc = ax.scatter(lspace_all[:, 0], lspace_all[:, 1], s=5, c=ca, cmap="plasma", alpha=0.4)
+    for i, p in enumerate(start_pts):
+        ax.plot(p[0], p[1], "*", mfc="w" if i < 10 else "r", ms=10, mec="k")
+    plt.colorbar(sc, ax=ax, label="Converged labels"); ax.set_title(f"dt = {dt_ns} ns"); ax.set_xlabel("$IB_1$")
+    ax = plt.subplot(1, 3, 3)
+    cf = ax.contourf(xe, ye, f.T, levels=lvls, cmap="plasma")
+    plt.colorbar(cf, ax=ax, label="-log(H)")
+    ax.contour(xe, ye, f.T, colors="w", levels=lvls, linewidths=0.2)
+    ax.set_xlabel("$IB_1$"); ax.set_title(f"dt = {dt_ns} ns")
+    plt.subplots_adjust(wspace=0.5)
+    plt.savefig(os.path.join(a.spib_out, "ib_space_labels_fe.png"), dpi=200, bbox_inches="tight")
+    plt.close()
+
+    # ---- plot 2: converged states by actual state id + legend ----
+    state_ids = np.where(spib_labels_all == 1)[1]
+    states = np.unique(state_ids)
+    cmap = matplotlib.colormaps["tab20"]
+    norm = matplotlib.colors.Normalize(vmin=0, vmax=max(len(states) - 1, 1))
+    s2c = {s: cmap(norm(i)) for i, s in enumerate(states)}
+    fig = plt.figure(figsize=(8, 6))
+    ax = plt.subplot(1, 1, 1)
+    ax.contour(xe, ye, f.T, colors="k", levels=lvls, linewidths=0.8)
+    ax.scatter(lspace_all[:, 0], lspace_all[:, 1], s=5,
+               c=np.array([s2c[s] for s in state_ids]), alpha=0.8)
+    for s in states:
+        ax.scatter([], [], color=s2c[s], label=f"State {s}")
+    ax.legend(title="States", bbox_to_anchor=(1.05, 1), loc="upper left")
+    ax.set_xlabel("$IB_1$"); ax.set_ylabel("$IB_2$"); ax.set_title(f"dt = {dt_ns} ns")
+    plt.savefig(os.path.join(a.spib_out, "ib_space_states.png"), dpi=200, bbox_inches="tight")
+    plt.close()
+
+    # ---- plot 3: per-temperature free-energy subplots ----
+    utemps = sorted(set(traj_temp.tolist()))
+    n = len(utemps); ncol = min(3, n); nrow = int(np.ceil(n / ncol))
+    # shared bin edges from the full IB space so subplots are comparable
+    _, bx = np.histogram(lspace_all[:, 0], bins=a.bins)
+    _, by = np.histogram(lspace_all[:, 1], bins=a.bins)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(4 * ncol, 3.2 * nrow), squeeze=False)
+    for k, T in enumerate(utemps):
+        ax = axes[k // ncol][k % ncol]
+        m = traj_temp == T
+        h, _, _ = np.histogram2d(lspace_all[m, 0], lspace_all[m, 1], bins=[bx, by])
+        xx = (bx[:-1] + bx[1:]) / 2; yy = (by[:-1] + by[1:]) / 2
+        fT = -np.log(h); fT -= np.nanmin(fT[np.isfinite(fT)])
+        mxT = np.max(fT[np.isfinite(fT)]); lv = np.arange(0, mxT, 0.8)
+        cf = ax.contourf(xx, yy, fT.T, levels=lv, cmap="plasma")
+        ax.contour(xx, yy, fT.T, colors="w", levels=lv, linewidths=0.2)
+        ax.set_title(f"{T} K"); ax.set_xlabel("$IB_1$")
+        if k % ncol == 0:
+            ax.set_ylabel("$IB_2$")
+    for k in range(n, nrow * ncol):
+        axes[k // ncol][k % ncol].axis("off")
+    fig.suptitle(f"Per-temperature free energy  (dt = {dt_ns} ns)")
+    plt.tight_layout()
+    plt.savefig(os.path.join(a.spib_out, "free_energy_per_temp.png"), dpi=200, bbox_inches="tight")
+    plt.close()
+
+    print(f"[analyze] wrote: state_count.txt, ib_space_labels_fe.png, "
+          f"ib_space_states.png, free_energy_per_temp.png -> {a.spib_out}")
+
+
+if __name__ == "__main__":
+    main()

@@ -48,3 +48,5 @@ sed -e "s|__SPIB_ENV__|$SENV|g" -e "s|__SPIB_SRC__|$SPIB_SRC|g" \
     "$MODULE/spib/spib.sl" > "$OUT/spib.sl"
 ( cd "$OUT" && sbatch spib.sl )
 echo "=== SPIB submitted; results -> $OUT/SPIB_* ==="
+echo "After training completes, analyze with:"
+echo "  $MM run -p $SENV python $MODULE/spib/analyze_spib.py --spib-out $OUT --dt-frames <dt>"
