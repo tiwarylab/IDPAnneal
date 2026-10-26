@@ -15,6 +15,23 @@ multitemp_aamd/rep_<i>/T_<temp>/   OpenMM equil + 200 ns production
 multitemp_aamd/prep_array.sl       SLURM array: prep all centers in parallel (CPU)
 ```
 
+
+## Force fields
+
+Water-scaled Amber force fields for disordered proteins are included under
+`forcefields/`, each a self-contained GROMACS force field with TIP4P/2005 and the
+scaled TIP4P/2005s water models:
+
+| Force field | Description |
+|-------------|-------------|
+| `amber03ws` | Amber03w with protein-water interactions scaled (Best et al. 2014). The default; used for the validated runs. Includes the Luo & Roux (2010) potassium parameters. |
+| `amber03w-sc` | Amber03w with side-chain-water interactions scaled (Phan et al. 2025). |
+| `amber99sbws-STQp` | Water-scaled ff99SB variant (Phan et al. 2025). |
+| `amber99sbws-stq` | Water-scaled modification of ff99SB (Best et al. 2012). |
+
+Select one with the `forcefield` key in `config/sim.yaml` and the matching water
+model (for example TIP4P/2005s) with the `water` key. See `CONFIG.md`.
+
 ## Environments
 
 System preparation and MD production use separate environments, because the

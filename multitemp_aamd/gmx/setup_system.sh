@@ -17,8 +17,23 @@ ln -sf "$FFDIR/${FF}.ff" "./${FF}.ff"
 
 mkdir -p data/{cpt,ene,gro,output,pdb,rama,tpr,trr,xtc}
 
-# pdb2gmx: FFSEL picks the local force field, WATSEL the water model
-{ echo "$FFSEL"; echo "$WATSEL"; } | \
+# Resolve the water-model menu number by NAME, not a hardcoded position: the
+# order in watermodels.dat differs between force fields (e.g. tip4p2005s is #5
+# in amber03ws but #8 in amber99sbws-*), so a fixed number would pick the wrong
+# water for some force fields. If WATSEL is given as a water-model name (matching
+# the WATER key), look up its line number in this force field's watermodels.dat;
+# a numeric WATSEL is used as-is for backward compatibility.
+WMDAT="$FFDIR/${FF}.ff/watermodels.dat"
+if [[ "$WATSEL" =~ ^[0-9]+$ ]]; then
+    RESOLVED_WATSEL="$WATSEL"
+else
+    RESOLVED_WATSEL="$(awk -v w="$WATSEL" '$1==w {print NR; exit}' "$WMDAT")"
+    [ -n "$RESOLVED_WATSEL" ] || { echo "ERROR: water model '$WATSEL' not in $WMDAT"; exit 1; }
+    echo "[setup] water '$WATSEL' -> menu #$RESOLVED_WATSEL in ${FF}.ff"
+fi
+
+# pdb2gmx: FFSEL picks the local force field, RESOLVED_WATSEL the water model
+{ echo "$FFSEL"; echo "$RESOLVED_WATSEL"; } | \
 gmx pdb2gmx -f "$PDB" -p "${fileroot}.top" \
     -i "${fileroot}_posre.itp" -o "data/gro/${fileroot}_vac.gro" \
     -ignh -ter -chainsep id_or_ter -renum

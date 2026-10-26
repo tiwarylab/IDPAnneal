@@ -86,7 +86,9 @@ GROMACS system preparation and OpenMM production.
 
 | Key | Meaning |
 |-----|---------|
-| `forcefield`, `water` | Force field and water model. |
+| `forcefield` | Force field name (a directory under `forcefields/`): `amber03ws` (default), `amber03w-sc`, `amber99sbws-stq`, or `amber99sbws-STQp`. |
+| `water` | Water model written into the topology, e.g. `tip4p2005s` (scaled TIP4P/2005) or `tip4p2005`. |
+| `water_select` | The water model for pdb2gmx, given by name (e.g. `tip4p2005s`); its menu number is resolved from each force field's `watermodels.dat` automatically, since the order differs between force fields. A bare number is accepted and used as-is. |
 | `salt_conc` | Salt concentration (M) for ion placement. |
 | `box_dist` | Minimum solute–box distance (nm). |
 | `equil_ns` | Equilibration length (ns). |
