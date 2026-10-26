@@ -35,7 +35,7 @@ OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/tm"
 MANIFEST="$SPIB_DIR/tm_manifest.json"
 [ -d "$SPIB_DIR" ] || { echo "ERROR: no SPIB output at $SPIB_DIR (run SPIB first)"; exit 1; }
 [ -f "$MANIFEST" ] || { echo "ERROR: no tm_manifest.json at $MANIFEST (re-run SPIB prep)"; exit 1; }
-mkdir -p "$OUT/models" "$OUT/outputs/original_training"
+mkdir -p "$OUT/models" "$OUT/outputs/training"
 echo "=== TM training: $NAME / $RUN_ID ==="
 
 # read YAML params
@@ -44,7 +44,7 @@ PREFIX="$(y file_prefix)"; SUFFIX="$(y file_suffix)"
 STMIN="$(y scaled_temperature_min)"; STMAX="$(y scaled_temperature_max)"
 PERTURB="$(y perturb_scale)"; EPOCHS="$(y epochs)"; BS="$(y train_batch_size)"
 LR="$(y learning_rate)"; MD="$(y model_dim)"; NR="$(y num_resolutions)"
-DT="$(y diffusion_timesteps)"; SEED="$(y seed)"; CKID="$(y checkpoint_id)"
+DT="$(y diffusion_timesteps)"; SEED="$(y seed)"; CKID="$(y checkpoint_id)"; CKINT="$(y checkpoint_interval)"
 STRICT=""; [ "$(y strict)" = "True" ] && STRICT="--strict"
 
 export PYTHONPATH="$TMPKG/src"
@@ -56,8 +56,8 @@ export PYTHONPATH="$TMPKG/src"
   --perturb-scale "$PERTURB" \
   --epochs "$EPOCHS" --train-batch-size "$BS" --learning-rate "$LR" \
   --model-dim "$MD" --num-resolutions "$NR" --diffusion-timesteps "$DT" \
-  --seed "$SEED" \
+  --seed "$SEED" --checkpoint-interval "${CKINT:-0}" \
   --model-dir "$OUT/models" --checkpoint-id "$CKID" \
-  --output-dir "$OUT/outputs/original_training" $STRICT
+  --output-dir "$OUT/outputs/training" $STRICT
 echo "=== TM training done -> $OUT (model + run_metadata.pt) ==="
 echo "    Generation/sampling: module 5 (generation_and_backmapping), reads run_metadata.pt"

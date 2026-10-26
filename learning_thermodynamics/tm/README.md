@@ -11,7 +11,7 @@ backmaps them to structures. This stage ends at the trained model.
 **Input:**  `runs/<system>/<run_id>/learning_thermodynamics/spib/`
             (SPIB per-traj IB representations + `tm_manifest.json`)
 **Output:** `runs/<system>/<run_id>/learning_thermodynamics/tm/`
-            trained model (`models/`) + `outputs/original_training/run_metadata.pt`
+            trained model (`models/`) + `outputs/training/run_metadata.pt`
             (the module-4 -> module-5 handoff: normalization + scaling + model config)
 
 ## Vendored, run as-is

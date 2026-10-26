@@ -67,6 +67,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--scaled-temperature-max", type=float, default=15.0)
     parser.add_argument("--perturb-scale", type=float, default=5e-2)
     parser.add_argument("--epochs", type=int, default=50)
+    parser.add_argument("--checkpoint-interval", type=int, default=0,
+                        help="save <id>_<epoch>.pt every N epochs (0 = only "
+                             "the rolling <id>_latest.pt)")
     parser.add_argument("--train-batch-size", type=int, default=512)
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--model-dim", type=int, default=128)
@@ -256,6 +259,7 @@ def run(args: argparse.Namespace) -> None:
         args.epochs,
         loss_type="l2",
         batch_size=args.train_batch_size,
+        checkpoint_interval=args.checkpoint_interval,
     )
     save_metadata(args, dataset)
     print(f"Saved metadata to {args.output_dir / 'run_metadata.pt'}")

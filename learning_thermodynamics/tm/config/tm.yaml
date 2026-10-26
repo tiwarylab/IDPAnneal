@@ -27,3 +27,4 @@ num_resolutions: 4
 diffusion_timesteps: 200
 seed: 42
 checkpoint_id: model
+checkpoint_interval: 10        # save model_<epoch>.pt every N epochs (0 = latest only)

@@ -39,7 +39,7 @@ tm/run_tm.sh       ../runs/<system>/<system>.yaml              # stage 3: TM tra
 runs/<system>/<run_id>/learning_thermodynamics/
   amino/   selected OPs + colvar_<i>_<T>.npy + scaling
   spib/    pca_labels/, config.ini, tm_manifest.json, SPIB_*/ (RC + states)
-  tm/      models/ + outputs/original_training/run_metadata.pt  (-> module 5)
+  tm/      models/ + outputs/training/run_metadata.pt  (-> module 5)
 ```
 
 See each subdir README + `config/{amino,spib,tm}.yaml`. AMINO, SPIB, and

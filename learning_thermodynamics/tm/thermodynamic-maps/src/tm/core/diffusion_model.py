@@ -223,6 +223,7 @@ class DiffusionTrainer(DiffusionModel):
         print_freq=None,
         batch_size=128,
         loss_type="l2",
+        checkpoint_interval=0,
     ):
         """
         Train for a fixed number of epochs.
@@ -236,7 +237,9 @@ class DiffusionTrainer(DiffusionModel):
 
         Note:
             Incomplete final training batches are skipped. Checkpoints are
-            saved as ``<identifier>_latest.pt`` when ``model_dir`` is set.
+            saved as ``<identifier>_latest.pt`` each epoch when ``model_dir`` is
+            set; with ``checkpoint_interval`` > 0, ``<identifier>_<epoch>.pt`` is
+            also kept every ``checkpoint_interval`` epochs and at the final epoch.
         """
 
         train_loader = torch.utils.data.DataLoader(
@@ -324,6 +327,14 @@ class DiffusionTrainer(DiffusionModel):
 
             if self.model_dir:
                 self.BB.save_state(self.model_dir, 'latest', identifier=self.identifier)
+                # also keep periodic epoch checkpoints (not just the rolling latest)
+                if checkpoint_interval and (
+                    (epoch + 1) % checkpoint_interval == 0
+                    or (epoch + 1) == num_epochs
+                ):
+                    self.BB.save_state(
+                        self.model_dir, epoch + 1, identifier=self.identifier
+                    )
 
     def train_step(self, b, t, prior, **kwargs):
         """Construct one denoising objective for the joint expTM state.
