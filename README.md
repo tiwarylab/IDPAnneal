@@ -165,5 +165,5 @@ complete reference; the keys most often tuned per system are:
   rather than re-deriving information.
 - **Config-driven.** All parameters live in YAML; scripts contain no
   system-specific values.
-- **Reproducible defaults.** Where a choice affects correctness (for example,
-  whether to proceed on an incomplete dataset), the default is the safe one.
+- **Reproducible defaults.** Where a choice affects correctness, the default is
+  the safe one.
