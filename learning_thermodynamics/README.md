@@ -1,46 +1,60 @@
-# Module 4: learning_thermodynamics
+# Module 4 — learning thermodynamics
 
-Learns reaction coordinates and temperature-dependent thermodynamics from the
-multi-temperature MD (module 3), and trains a generative model over them.
-Three stages: **AMINO -> SPIB -> TM (train)**.
+Learns a low-dimensional thermodynamic model of the protein's conformational
+landscape from the multi-temperature MD (module 3). The module has three stages,
+run in order:
+
+| Stage | Directory | Role |
+|-------|-----------|------|
+| AMINO | `amino/` | Reduce the pairwise-distance features into a small, non-redundant set of order parameters. |
+| SPIB | `spib/` | Learn a reaction coordinate and metastable states from those order parameters. |
+| ThermoMaps (TM) | `tm/` | Train a temperature-conditioned generative model over the reaction-coordinate space. |
+
+The TM stage trains the model only. Generating new ensembles from it, and
+mapping them back to structures, is module 5 (generation and backmapping). The
+trained model and its metadata are the interface between the two modules.
+
+Each stage reads the previous stage's output directly: SPIB reads AMINO's order
+parameters; TM reads SPIB's representations, with a manifest file carrying the
+mapping from each trajectory to its temperature.
+
+## Inputs and outputs
 
 ```
-amino/   stage 1 -- AMINO: reduce pairwise-distance order parameters to a small
-                    informative set (vendored af2rave AMINO)
-spib/    stage 2 -- SPIB: learn RCs + metastable states; prep writes PCA/KMeans
-                    labels, config.ini, and tm_manifest.json (vendored tiwarylab SPIB)
-tm/      stage 3 -- TM (train): temperature-conditioned diffusion model over the
-                    SPIB IB space (vendored thermodynamic-maps). TRAINING ONLY.
+Input:  runs/<system>/<run_id>/multitemp_aamd/        (module-3 MD)
+Output: runs/<system>/<run_id>/learning_thermodynamics/
+          amino/   order parameters + scaling
+          spib/    reaction coordinate, metastable states, trajectory manifest
+          tm/      trained model + run metadata
 ```
 
-Generation/sampling (loading TM's model to produce new samples) + backmapping to
-structures is **module 5** (generation_and_backmapping). The TM stage here ends
-at the trained model; `run_metadata.pt` is the module-4 -> module-5 contract.
+## Installation
 
-Clean chaining: SPIB reads AMINO's colvars directly; TM reads SPIB's
-representations via the explicit `tm_manifest.json`. Each stage's output is the
-next stage's input, by an explicit contract rather than re-derivation.
-
-## Install
 ```bash
-cd ../shared && cp paths.sh.template paths.sh && $EDITOR paths.sh   # if not done
-- single `idp-env` (mdtraj + torch + einops) for all stages
+./install.sh
 ```
 
-## Run
+Builds a single environment, `idp-env` (under `tools/`), used by all three
+stages and shared with module 5. It contains both the CPU featurization tools
+(mdtraj, scikit-learn) and the GPU training stack (PyTorch).
+
+## Running
+
 ```bash
-./run_module.sh    ../runs/<system>/<system>.yaml              # stage 1: AMINO
-spib/run_spib.sh   ../runs/<system>/<system>.yaml              # stage 2: SPIB (prep + train)
-tm/run_tm.sh       ../runs/<system>/<system>.yaml              # stage 3: TM train
+./run_module.sh    <run-file>     # AMINO
+spib/run_spib.sh   <run-file>     # SPIB
+tm/run_tm.sh       <run-file>     # ThermoMaps training
 ```
 
-## Output
-```
-runs/<system>/<run_id>/learning_thermodynamics/
-  amino/   selected OPs + colvar_<i>_<T>.npy + scaling
-  spib/    pca_labels/, config.ini, tm_manifest.json, SPIB_*/ (RC + states)
-  tm/      models/ + outputs/training/run_metadata.pt  (-> module 5)
-```
+The AMINO and SPIB featurization steps run on CPU; SPIB and TM training run on
+GPU (batch scripts are provided in each stage for scheduler submission).
 
-See each subdir README + `config/{amino,spib,tm}.yaml`. AMINO, SPIB, and
-thermodynamic-maps are vendored upstream code (tiwarylab), run as-is.
+## Configuration
+
+Each stage has its own config: `config/amino.yaml`, `config/spib.yaml`, and
+`tm/config/tm.yaml`. See the stage READMEs and the top-level `CONFIG.md` for all
+keys.
+
+AMINO, SPIB, and ThermoMaps are established methods from the Tiwary group,
+integrated here; the stage directories include their implementations so the
+framework is self-contained.

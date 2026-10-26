@@ -1,0 +1,264 @@
+# Configuration reference
+
+Every stage of IDPAnneal is driven by a YAML config file. This document
+describes every key. Values shown are examples; edit them per system.
+
+All configs are plain YAML. A commented-out key means the key is optional and
+the stage falls back to a sensible default (or derives the value automatically
+when run through a module's orchestrator script).
+
+Contents:
+- [Framework paths (`shared/paths.sh`)](#framework-paths)
+- [Run files (`runs/<system>/<system>.yaml`)](#run-files)
+- [Module 1 — conformation pool generation](#module-1)
+- [Module 2 — clustering](#module-2)
+- [Module 3 — multi-temperature all-atom MD](#module-3)
+- [Module 4 — learning thermodynamics (AMINO / SPIB / TM)](#module-4)
+- [Module 5 — generation and backmapping](#module-5)
+
+---
+
+## Framework paths
+
+`shared/paths.sh` holds the cluster-wide locations every module sources. Copy
+the template and edit:
+
+```bash
+cd shared && cp paths.sh.template paths.sh && $EDITOR paths.sh
+```
+
+| Key | Meaning |
+|-----|---------|
+| `IDPANNEAL_ROOT` | The framework directory. Auto-detected; usually leave as-is. |
+| `RUNS` | Where per-system outputs are written: `runs/<system>/<run_id>/<module>/`. Point this at large, fast, shared storage on your cluster. |
+| `MAMBA_ROOT_PREFIX`, `MAMBA_BIN` | Your micromamba (or conda) root prefix and binary. Environments are built under each module's `tools/`. |
+| `COLABFOLD_TAG`, `OPENMM_CUDA_VERSION` | Optional CUDA overrides for the module-1 install (leave empty to auto-detect). Set the OpenMM CUDA version at or below your driver's CUDA version. |
+
+---
+
+## Run files
+
+A run file names one system and its inputs. Module orchestrators read it to
+resolve the output location `runs/<system>/<run_id>/`.
+
+```yaml
+name: TDP43_CR                 # system name (the <system> in the runs/ path)
+fasta: TDP43_CR.fasta          # sequence (module 1 input)
+# cgmd: path/to/cg_trajectory  # optional coarse-grained trajectory input
+# run_id: default              # output subdirectory; defaults to "default"
+```
+
+---
+
+## Module 1
+### conformation pool generation — `conformation_pool_generation/config/`
+
+Generates a diverse starting pool of conformations (AlphaFold reduced-MSA
+sampling + a coarse-grained simulation, backmapped to all-atom). See the module
+README for the per-generator keys; the common ones are the MSA-depth sweep for
+the AlphaFold sampling and the length/temperature of the coarse-grained run.
+
+---
+
+## Module 2
+### clustering — `clustering/config/clustering.yaml`
+
+Pools the conformations, selects collective variables, filters unphysical
+frames, and clusters to pick representative initial structures.
+
+| Key | Meaning |
+|-----|---------|
+| `cv_mode` | `target` (auto-tune to ~`cv_target` CVs) or `threshold` (fixed `cv_threshold`). |
+| `cv_target` | Target number of collective variables in `target` mode. |
+| `cv_threshold` | Fixed CV cutoff in `threshold` mode (inspect the CV histogram in the picking notebook first). |
+| `n_init` | k-means restarts. |
+| `cluster_method` | `kmeans`, `regular_space`, or `both`. |
+| `n_clusters` | Number of representative structures to pick (the cluster centers that seed module 3). |
+| filters | Steric-clash and peptide-bond distance cutoffs that drop unphysical frames (reported per source). |
+
+---
+
+## Module 3
+### multi-temperature all-atom MD — `multitemp_aamd/config/sim.yaml`
+
+Takes the cluster centers and runs all-atom MD at several temperatures, with
+GROMACS system preparation and OpenMM production.
+
+| Key | Meaning |
+|-----|---------|
+| `forcefield`, `water` | Force field and water model. |
+| `salt_conc` | Salt concentration (M) for ion placement. |
+| `box_dist` | Minimum solute–box distance (nm). |
+| `equil_ns` | Equilibration length (ns). |
+| `prod_ns` | Production length per temperature (ns). |
+| `temperatures` | The list of temperatures to simulate (K). These become the "training" temperatures everywhere downstream. |
+
+Production is restart-safe: a run resumes from its checkpoint and only
+simulates the remaining steps toward `prod_ns`, so preemption on a shared
+cluster does not lose or double-count sampling.
+
+---
+
+## Module 4
+### learning thermodynamics
+
+Three stages, each with its own config: **AMINO** → **SPIB** → **TM**.
+
+### AMINO — `learning_thermodynamics/config/amino.yaml`
+
+Reduces the many pairwise distances from the MD into a small, non-redundant set
+of order parameters.
+
+**Data location**
+| Key | Meaning |
+|-----|---------|
+| `data_dir` | The module-3 MD output. Set via the orchestrator from the run file, or here/`--mt-dir`. |
+| `out_dir` | Where AMINO writes its output. |
+| `temps` | Subset of temperatures to use; omit to use all discovered. |
+
+**Data layout** (adapts AMINO to how the trajectories are stored)
+| Key | Meaning |
+|-----|---------|
+| `temp_glob` | Pattern for the per-temperature subdirectories (e.g. `T_*`). |
+| `topology` | Topology filename (e.g. `system.gro`). |
+| `traj_glob` | Which trajectory files to load; excludes the equilibration trajectory. |
+| `selection` | mdtraj atom selection matching the trajectory atoms (e.g. `not water`). |
+
+**Frame budget**
+| Key | Meaning |
+|-----|---------|
+| `keep_frames` | Frames to keep per trajectory (first N). Sets the frames used downstream by SPIB. |
+| `keep_ns` / `frames_per_ns` | Alternative to `keep_frames`, expressed in nanoseconds. |
+| `cv_frames_per_traj` | For the CV-selection pass only, stride each trajectory down to ~this many frames (keeps the ranking cheap). |
+
+**Features and CV selection**
+| Key | Meaning |
+|-----|---------|
+| `atom_type` | `CA` or `CB` — which atoms form the pairwise-distance features. |
+| `cv_mode` | **`target` (default)** auto-tunes the cutoff to ~`cv_target` features. `threshold` uses the fixed `cv_threshold` — set it only after inspecting the CV histogram in the picking notebook. |
+| `cv_target` | Target feature count in `target` mode (default ~500). |
+| `cv_threshold` | Fixed cutoff in `threshold` mode (commented out by default). |
+
+**AMINO**
+| Key | Meaning |
+|-----|---------|
+| `amino_n` | Maximum number of order parameters to select (AMINO may select fewer). |
+| `amino_bins`, `amino_kde_bandwidth` | Internals of AMINO's mutual-information estimate. |
+
+**Correlation pruning (optional)**
+| Key | Meaning |
+|-----|---------|
+| `ignore_correlated_feats` | If true, drop order parameters correlated above `corr_threshold` after AMINO. |
+| `corr_threshold` | The correlation cutoff for the above. |
+
+### SPIB — `learning_thermodynamics/config/spib.yaml`
+
+Learns a low-dimensional reaction coordinate and metastable states from the
+AMINO order parameters.
+
+**Input/output**
+| Key | Meaning |
+|-----|---------|
+| `amino_colvar_dir` | AMINO's output (the order-parameter time series + scaling). |
+| `out_dir` | Where SPIB writes labels, its config, the manifest, and the trained model. |
+| `temps` | Subset of temperatures; omit for all. |
+
+**Initial state labels** (SPIB is bootstrapped with PCA + k-means labels)
+| Key | Meaning |
+|-----|---------|
+| `pca_n_comp` | PCA dimensions before clustering. |
+| `num_init_labels` | Number of initial states; SPIB refines these down during training. |
+| `random_seed` | Reproducibility of the PCA/k-means. |
+
+**SPIB hyperparameters** (the `spib:` block)
+| Key | Meaning |
+|-----|---------|
+| `dt` | Time-delay / lag in frames. Sets the timescale of the learned states. List syntax sweeps multiple lags. |
+| `d` | Reaction-coordinate (bottleneck) dimension — e.g. `2` for a 2D latent space. |
+| `encoder_type` | `Linear` or `Nonlinear`. |
+| `neuron_num1`, `neuron_num2` | Hidden-layer sizes. |
+| `batch_size`, `learning_rate` | Training basics. |
+| `beta` | Information-bottleneck strength. Higher compresses harder (fewer states); the main knob for the number of states. |
+| `threshold`, `patience`, `refinements` | Convergence control: a refinement round ends when the state-population change stays under `threshold` for `patience` checks; `refinements` rounds are done. |
+| `lr_scheduler_step_size`, `lr_scheduler_gamma` | Learning-rate decay. |
+| `log_interval` | Logging frequency. |
+| `seed` | Training seed. |
+| `UpdateLabel` | Let SPIB refine state labels during training (core of the method). |
+| `SaveTrajResults` | Write the per-trajectory representations/labels/populations (consumed by TM and the analysis). |
+
+### TM — `learning_thermodynamics/tm/config/tm.yaml`
+
+Trains a temperature-conditioned diffusion model over the SPIB latent space, so
+new samples can be generated at any temperature.
+
+**Input/output**
+| Key | Meaning |
+|-----|---------|
+| `spib_dir` | The SPIB output (representations + manifest). Set by the orchestrator. |
+| `out_dir` | Where the trained model and metadata are written. |
+| `file_prefix`, `file_suffix` | Naming pattern of SPIB's per-trajectory representation files. |
+
+**Conditioning**
+| Key | Meaning |
+|-----|---------|
+| `scaled_temperature_min`, `scaled_temperature_max` | The physical temperatures are mapped into this scaled range for the model. The same scaling is stored in the run metadata and reused at generation. |
+| `perturb_scale` | Optional noise on the conditioning (0 = none). |
+| `strict` | **`true` (default)** hard-fails if any trajectory listed in the manifest is missing from disk, guaranteeing the complete dataset is used. `false` skips missing files with a warning (tolerant of incomplete/uneven data). |
+
+**Training**
+| Key | Meaning |
+|-----|---------|
+| `epochs` | Training epochs. |
+| `train_batch_size`, `learning_rate` | Training basics. |
+| `model_dim` | Model width (capacity). |
+| `num_resolutions` | Model depth. |
+| `diffusion_timesteps` | Number of diffusion steps. |
+| `seed` | Training seed. Generation uses the same seed(s). |
+| `checkpoint_id` | Checkpoint filename prefix. |
+| `checkpoint_interval` | Save a numbered checkpoint every N epochs (plus a rolling latest); 0 keeps only the latest. |
+
+---
+
+## Module 5
+### generation and backmapping — `generation_and_backmapping/config/generation.yaml`
+
+Generates new latent-space samples from the trained TM model and backmaps them
+to real structures by nearest-neighbour matching against the MD reference.
+
+**Reference build** (`training.pkl` / `validation.pkl`)
+| Key | Meaning |
+|-----|---------|
+| `md_layout` | How the MD is stored: `framework` (per-temperature subdirectories) or `legacy`. |
+| `traj_name` | Production trajectory filename. |
+| `topology` | Topology filename. |
+| `md_selection` | Selection that matches the trajectory atom count. |
+| `protein_selection` | Atoms used for the observables (rg/dssp/e2e). |
+| `keep_frames` | Frame cap per trajectory (aligns with the SPIB frames). |
+| `amino_features`, `amino_scaling_dir` | For the validation reference only: the AMINO features + scaling, used to project new MD through the trained SPIB. Derived automatically when omitted. |
+
+**Generation**
+| Key | Meaning |
+|-----|---------|
+| `seeds` | Which trained TM seed models to sample (the same seeds used in training). One output pickle per seed. |
+| `num_samples` | Samples to generate per temperature. |
+| `sample_batch_size` | Generation batch size. |
+| `control_strength` | Conditioning strength during sampling. |
+| `sample_temperatures` | Temperatures to generate at. Omit to use the MD training temperatures; add more to interpolate/extrapolate. |
+| `sample_pressures` | Pressures to generate at (single value for constant-pressure data). |
+
+**Backmapping**
+| Key | Meaning |
+|-----|---------|
+| `backmap_max_distance` | Latent-space acceptance cutoff. A generated sample is accepted if its nearest reference frame is within this distance. |
+| `emit_structures` | If true, also write the matched frames as a structure trajectory per temperature. |
+
+---
+
+## Common tuning knobs
+
+The keys most often changed per system:
+
+- **AMINO**: `cv_target` (feature count), `amino_n` (order-parameter count)
+- **SPIB**: `dt` (lag/timescale), `d` (latent dimension), `beta` (compression → number of states)
+- **TM**: `epochs`, `scaled_temperature_min`/`max` (conditioning range), `model_dim`
+- **Generation**: `sample_temperatures` (which temperatures to generate), `num_samples`, `backmap_max_distance`

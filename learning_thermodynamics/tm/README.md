@@ -1,46 +1,43 @@
-# TM (ThermoMaps) — learning_thermodynamics (module 4, stage 3)
+# ThermoMaps — learning thermodynamics, stage 3
 
-Trains a temperature-conditioned diffusion model (expTM) on the SPIB IB-space
-representations, so new conformational samples can be generated at any
-temperature. AMINO -> SPIB -> **TM (train)**.
+ThermoMaps (TM) trains a temperature-conditioned diffusion model over the SPIB
+reaction-coordinate space. Once trained, the model can generate new samples at
+any temperature, including temperatures not simulated directly. This stage
+trains the model; generation and backmapping are module 5.
 
-**Generation/sampling is module 5** (generation_and_backmapping): it loads this
-stage's trained model (`run_metadata.pt`) and generates IB samples, then
-backmaps them to structures. This stage ends at the trained model.
+## Inputs and outputs
 
-**Input:**  `runs/<system>/<run_id>/learning_thermodynamics/spib/`
-            (SPIB per-traj IB representations + `tm_manifest.json`)
-**Output:** `runs/<system>/<run_id>/learning_thermodynamics/tm/`
-            trained model (`models/`) + `outputs/training/run_metadata.pt`
-            (the module-4 -> module-5 handoff: normalization + scaling + model config)
-
-## Vendored, run as-is
-`thermodynamic-maps/` is the upstream thermodynamic-maps(-with_exp_tilting)
-package, kept whole and shared with module 5. Only `unet_1d` is retained
-(the 2D/mlp architectures were unused and dropped). The training entry is
-`runfile/train_tm.py` (renamed from run_tm_v1).
-
-## SPIB-driven loader (improved)
-`src/tm/core/loader.py` loads from the SPIB **tm_manifest.json** — the explicit
-file -> temperature(-> pressure) contract SPIB writes — via
-`NumpyTrajectoryDataset.from_manifest`. Temperature is the active condition;
-pressure defaults to 0 (and is honored if the manifest sets it). Missing files
-are skipped (strict=false) rather than crashing or being mislabeled by position.
-The original positional traj<index> loader is kept for back-compat.
-
-## Install
-`../install.sh` builds `idp-env` (torch + CUDA + einops), shared by SPIB and TM.
-
-## Run (training)
-```bash
-./run_tm.sh ../../runs/<system>/<system>.yaml        # [--run-id ID]
-# or GPU batch:
-sbatch tm.sl ../../runs/<system>/<system>.yaml
 ```
-Reads the SPIB output for that (system, run_id), trains, writes model +
-run_metadata.pt.
+Input:  runs/<system>/<run_id>/learning_thermodynamics/spib/
+          (per-trajectory representations + tm_manifest.json)
+Output: runs/<system>/<run_id>/learning_thermodynamics/tm/
+          models/                          trained checkpoints
+          outputs/training/run_metadata.pt  normalization, temperature scaling,
+                                            and model configuration
+```
 
-## Config (`../config/tm.yaml`) -- examples
-file_prefix/suffix (SPIB representation naming), scaled_temperature_min/max,
-perturb_scale, strict; epochs, train_batch_size, learning_rate, model_dim,
-num_resolutions, diffusion_timesteps, seed.
+`run_metadata.pt` is the interface to module 5: it holds everything needed to
+reconstruct the model and map generated samples back to physical units.
+
+## Running
+
+```bash
+tm/run_tm.sh <run-file>
+```
+
+Training runs on GPU (a batch script, `tm.sl`, is provided). The model reads each
+trajectory's temperature from `tm_manifest.json` rather than inferring it from
+file order, which keeps the temperature labels correct regardless of how the
+files are arranged.
+
+## Configuration
+
+`config/tm.yaml`. The main keys are the number of training `epochs`, the
+model capacity (`model_dim`, `num_resolutions`), and the temperature-conditioning
+range (`scaled_temperature_min`/`max`). Checkpoints are saved periodically
+(`checkpoint_interval`) in addition to a rolling latest checkpoint.
+
+By default the loader requires every trajectory listed in the manifest to be
+present (`strict: true`), so a training run uses the complete dataset; set
+`strict: false` to train on whatever is present and skip missing files with a
+warning. See `CONFIG.md` for the full list.

@@ -1,7 +1,7 @@
 # Module 2: clustering
 
 Pools the module-1 conformation pool, filters bad structures, builds features,
-clusters, and writes representative cluster-center structures for module 3.
+clusters, and writes representative cluster-center structures that seed module 3.
 
 **Input:**  `runs/<system>/<run_id>/conformation_pool/`
   (all `AF2_rMSA/<depth>/` ensembles + the CGMD branch `calvados/` or `hps-ss/`)
@@ -11,7 +11,7 @@ clusters, and writes representative cluster-center structures for module 3.
 ## What it does
 1. **Pool** every AF2 MSA depth + the CGMD ensemble into one set, tracking each
    frame's source.
-2. **Filter** (toggle in config, logic ported from tiwarylab/af2rave): steric
+2. **Filter**: steric
    clash, peptide-bond.
 3. **Features** (`feature_mode`):
    - `descriptors`: IDP descriptors (Rg, e2e, asphericity) + CV-filtered CB-CB

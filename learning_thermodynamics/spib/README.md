@@ -1,43 +1,46 @@
-# SPIB — learning_thermodynamics (module 4, stage 2)
+# SPIB — learning thermodynamics, stage 2
 
-State Predictive Information Bottleneck: learns reaction coordinates + metastable
-states from the AMINO order parameters. AMINO -> **SPIB** -> TM.
+State Predictive Information Bottleneck (SPIB) learns a low-dimensional reaction
+coordinate and a set of metastable states from the AMINO order parameters.
 
-**Input:**  `runs/<system>/<run_id>/learning_thermodynamics/amino/colvar_<i>_<T>.npy`
-            (AMINO's selected-OP time series)
-**Output:** `runs/<system>/<run_id>/learning_thermodynamics/spib/`
-            `pca_labels/` (initial state labels), `config.ini` (auto-generated),
-            `SPIB_*/` (trained RC, refined state labels, trajectory results)
+## Inputs and outputs
 
-## SPIB is vendored (run as-is)
-`spib_src/` is the upstream tiwarylab/State-Predictive-Information-Bottleneck repo
-(SPIB.py + SPIB_training.py + test_model_advanced.py), run verbatim via config.ini.
-
-## Prep lives here (not in AMINO)
-`prep_spib.py` reads AMINO's colvars, builds SPIB's initial state labels with
-PCA + KMeans, and auto-generates `config.ini` (data + label path lists from the
-discovered temps/centers -- not hardcoded). The AMINO stage stops at producing
-the selected-OP colvars; everything SPIB-specific is in this stage.
-
-## Install
-`../install.sh` builds both envs: `idp-env` (CPU, prep) and `idp-env`
-(GPU, torch+CUDA, training).
-
-## Run
-```bash
-./run_spib.sh ../../runs/<system>/<system>.yaml           # prep + submit GPU SLURM
-./run_spib.sh ../../runs/<system>/<system>.yaml --prep-only   # just labels + config.ini
 ```
-Or interactively: `spib_prep.ipynb` (PCA/KMeans labels + plots), then submit `spib.sl`.
+Input:  runs/<system>/<run_id>/learning_thermodynamics/amino/
+Output: runs/<system>/<run_id>/learning_thermodynamics/spib/
+          pca_labels/       initial state labels (PCA + k-means)
+          config.ini        the SPIB run configuration
+          tm_manifest.json  trajectory -> temperature mapping (for ThermoMaps)
+          SPIB/             trained model: reaction coordinate, refined state
+                            labels, per-trajectory representations
+```
 
-## Config (`../config/spib.yaml`) -- examples
-- `amino_colvar_dir`, `out_dir` (set by run_spib.sh from the run file)
-- `temps`: subset to include (omit = all found)
-- `pca_n_comp` (50), `num_init_labels` (100), `random_seed` (42)
-- `spib:` block -- SPIB hyperparameters (dt, d, encoder_type, neuron nums,
-  batch_size, beta, learning_rate, refinements, ...) overriding config.ini.template
+## Running
 
-## Notes
-- No redundant colvar copy: SPIB reads AMINO's colvars directly (config.ini points at them).
-- SPIB needs a GPU (idp-env). Prep (PCA/KMeans) is CPU.
-- TM is the next stage, consuming SPIB's output.
+```bash
+./run_spib.sh <run-file>               # prepare inputs, then train on GPU
+./run_spib.sh <run-file> --prep-only   # prepare inputs only (CPU)
+```
+
+Preparation (building the initial state labels and the run configuration from
+AMINO's output) runs on CPU; SPIB training runs on GPU via the provided batch
+script. An interactive notebook, `spib_prep.ipynb`, reproduces the preparation
+with plots.
+
+After training, `analyze_spib.py` produces the standard diagnostics: the
+reaction-coordinate space coloured by state, the free-energy surface, the number
+of occupied states, and the per-temperature free energy.
+
+## Configuration
+
+`../config/spib.yaml`. The main keys are the lag time (`dt`), the
+reaction-coordinate dimension (`d`), and the information-bottleneck strength
+(`beta`, which controls how many metastable states are resolved). The number of
+initial states (`num_init_labels`) is refined downward during training. See
+`CONFIG.md` for the full list.
+
+## Outputs for the next stage
+
+ThermoMaps reads the per-trajectory representations in `SPIB/` together with
+`tm_manifest.json`, which records each trajectory's temperature. This manifest is
+the explicit contract between SPIB and ThermoMaps.

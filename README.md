@@ -1,62 +1,169 @@
 # IDPAnneal
 
-A modular framework for IDP conformational ensemble generation, clustering,
-multi-temperature MD, and thermodynamic learning. A **run** `(system, run_id)`
-flows through the modules; all outputs share one tree (`shared/schema.md`).
+A modular framework for generating and validating conformational ensembles of
+intrinsically disordered proteins (IDPs). Starting from a sequence, IDPAnneal
+builds a diverse conformational pool, runs multi-temperature all-atom molecular
+dynamics, learns a low-dimensional thermodynamic model of the protein's
+conformational landscape, and uses that model to generate new ensembles at any
+temperature — backmapped to physically realistic structures.
 
-## Modules
+## Pipeline
+
+```
+sequence
+  |
+  v  (1) conformation pool generation      diverse starting conformations
+  |
+  v  (2) clustering                         representative initial structures
+  |
+  v  (3) multi-temperature all-atom MD      equilibrium sampling across temperatures
+  |
+  v  (4) learning thermodynamics            order parameters -> reaction coordinate
+  |          AMINO -> SPIB -> ThermoMaps     -> metastable states -> generative model
+  |
+  v  (5) generation and backmapping         new ensembles at any temperature,
+             sample -> backmap                mapped back to structures
+```
 
 | # | Module | Input | Output |
 |---|--------|-------|--------|
-| 1 | `conformation_pool_generation` | FASTA | conformation pool (AF2 + CALVADOS/cg2all) |
-| 2 | `clustering` | module 1 pool | cluster centers |
-| 3 | `multitemp_aamd` | module 2 centers | multi-T all-atom MD |
-| 4 | `learning_thermodynamics` | module 3 MD | learned thermodynamics |
-| 5 | `generation_and_backmapping` | module 4 | generated + backmapped structures |
+| 1 | `conformation_pool_generation` | sequence | diverse conformational pool |
+| 2 | `clustering` | pool | representative initial structures |
+| 3 | `multitemp_aamd` | initial structures | multi-temperature all-atom MD |
+| 4 | `learning_thermodynamics` | MD trajectories | reaction coordinate, states, generative model |
+| 5 | `generation_and_backmapping` | generative model | generated + backmapped ensembles |
 
-Modules 2-5 are stubs pending code.
+An optional **`validation/`** folder provides analysis notebooks that compare a
+generated ensemble against the training MD and an independent longer validation
+MD (radius of gyration, secondary structure, free-energy surface, state
+populations).
 
-## Layout
+## How a run flows through the framework
+
+Work is organized by **run**: a `(system, run_id)` pair. Every module writes its
+output to a shared tree, so each stage reads the previous stage's output by
+convention:
+
+```
+runs/<system>/<run_id>/
+  conformation_pool/
+  clustering/
+  multitemp_aamd/
+  learning_thermodynamics/   amino/  spib/  tm/
+  generation_and_backmapping/
+```
+
+Each module has an orchestrator script that takes a **run file** (a short YAML
+naming the system and its inputs) and resolves these paths automatically.
+
+## Repository layout
+
 ```
 IDPAnneal/
-  shared/        paths.sh.template, schema.md   (framework-wide config + contract)
-  conformation_pool_generation/   module 1 (installable: install.sh -> tools/)
-  clustering/ multitemp_aamd/ learning_thermodynamics/ generation_and_backmapping/
-  runs/<system>/<run_id>/<module>/   all per-run outputs
+  README.md                       this file
+  CONFIG.md                       complete configuration reference
+  shared/
+    paths.sh.template             framework-wide locations (copy to paths.sh)
+  conformation_pool_generation/   module 1
+  clustering/                      module 2
+  multitemp_aamd/                 module 3
+  learning_thermodynamics/        module 4  (amino/ spib/ tm/)
+  generation_and_backmapping/     module 5
+  validation/                     analysis notebooks (not a pipeline stage)
+  runs/<system>/<run_id>/<module>/  all per-run outputs
 ```
 
-## Quick start
+## Requirements
+
+- Linux with an NVIDIA GPU (CUDA). The GPU stages (MD production, model
+  training, generation) require it; the CPU stages (featurization, clustering,
+  analysis) do not.
+- [micromamba](https://mamba.readthedocs.io/) or conda, for building the
+  per-module environments.
+- A SLURM scheduler is assumed by the provided batch scripts, but every stage
+  can also be run directly (the batch scripts simply call the same orchestrators).
+
+The framework is cluster-agnostic: all site-specific locations live in one file
+(`shared/paths.sh`), and the SLURM scripts use standard directives you adjust
+for your partitions and account.
+
+## Installation
+
 ```bash
-git clone <private-repo-url> IDPAnneal
-cd IDPAnneal/shared && cp paths.sh.template paths.sh && $EDITOR paths.sh   # set RUNS, MAMBA_*
-cd ../conformation_pool_generation && ./install.sh
-# then run (see that module's README)
-printf '>AAQAA3\nAAQAAAAQAAAAQAA\n' > AAQAA3.fasta
-cp run.template.yaml AAQAA3.yaml
-./run_module.sh AAQAA3.yaml all
+git clone <repository-url> IDPAnneal
+cd IDPAnneal
+
+# 1. set your cluster's locations
+cd shared && cp paths.sh.template paths.sh && $EDITOR paths.sh
+#    set RUNS (large shared storage) and MAMBA_ROOT_PREFIX / MAMBA_BIN
+cd ..
+
+# 2. build each module's environment (once per module)
+cd conformation_pool_generation && ./install.sh && cd ..
+cd clustering                   && ./install.sh && cd ..
+cd multitemp_aamd               && ./install.sh && cd ..
+cd learning_thermodynamics      && ./install.sh && cd ..   # builds the shared idp-env
+#    module 5 reuses the learning_thermodynamics environment
 ```
 
-> **Platform:** Linux + NVIDIA GPU only.
+Each `install.sh` builds a self-contained environment under that module's
+`tools/` directory, so modules do not interfere with each other. Modules 4 and 5
+share a single environment (`idp-env`).
 
-## Pre-download inventory (module 1)
+## Running the pipeline
 
-| Item | Size | Host | Throttle-prone? |
-|---|---|---|---|
-| ColabFold `.sif` | ~2.9 GB | ghcr.io/GitHub | **Yes** (pre-seed if slow) |
-| AF2 weights | ~5.3 GB | ColabFold server | No |
-| CALVADOS conda pkgs | ~100s MB | conda-forge | No |
-| cg2all pip pkgs | ~300 MB | pytorch/dgl/pypi | No |
-| cg2all checkpoint | 48 MB | Zenodo | No (install.sh curls directly) |
+Each module is run through its orchestrator with a run file. In outline:
 
-Only the `.sif` is large AND from a throttle-prone host. If your cluster
-rate-limits ghcr.io, pull it on a well-connected machine and copy it to
-`conformation_pool_generation/tools/colabfold/containers/` before `install.sh`.
+```bash
+# define a run
+cat > runs/MyProtein/MyProtein.yaml <<'YAML'
+name: MyProtein
+fasta: MyProtein.fasta
+YAML
 
-## Troubleshooting (module 1)
-- `.sif` pull slow/dies -> ghcr throttle; pre-seed (above).
-- cg2all `import dgl` errors -> DGL too new; pinned stack in `envs/` avoids it.
-- cg2all `torch has no attribute 'compiler'` -> e3nn too new; pinned to 0.5.1.
-- cg2all checkpoint 0 bytes -> auto-downloader stalls; install.sh curls it.
-- OpenMM `No template found ... terminal capping group` (STANDARDIZE=1) -> needs
-  `pdbfixer` (install.sh includes it).
-- conda env won't `mv` -> rebuild at new path, never move.
+# 1. conformation pool
+conformation_pool_generation/run_module.sh runs/MyProtein/MyProtein.yaml
+
+# 2. clustering
+clustering/run_module.sh runs/MyProtein/MyProtein.yaml
+
+# 3. multi-temperature MD
+multitemp_aamd/launch_campaign.sh runs/MyProtein/MyProtein.yaml
+
+# 4. learning thermodynamics
+learning_thermodynamics/run_module.sh      runs/MyProtein/MyProtein.yaml   # AMINO
+learning_thermodynamics/spib/run_spib.sh   runs/MyProtein/MyProtein.yaml   # SPIB
+learning_thermodynamics/tm/run_tm.sh       runs/MyProtein/MyProtein.yaml   # ThermoMaps
+
+# 5. generation and backmapping
+generation_and_backmapping/run_generation.sh runs/MyProtein/MyProtein.yaml
+```
+
+Each module's README documents its specific inputs, outputs, configuration, and
+batch-submission script. All configuration keys are described in
+[`CONFIG.md`](CONFIG.md).
+
+## Configuration
+
+Behaviour is controlled entirely by YAML config files (one per stage) plus the
+run file. Nothing is hard-coded per system. See [`CONFIG.md`](CONFIG.md) for a
+complete reference; the keys most often tuned per system are:
+
+- **AMINO** — the number of collective variables and order parameters
+- **SPIB** — the lag time, latent dimension, and information-bottleneck strength
+  (which sets the number of metastable states)
+- **ThermoMaps** — training epochs and the temperature-conditioning range
+- **Generation** — which temperatures to generate at and how many samples
+
+## Design principles
+
+- **Modular.** Each stage is independent, with its own environment, config, and
+  orchestrator. Stages communicate only through files in the shared run tree.
+- **Explicit contracts.** Each stage reads the previous stage's output through a
+  documented interface (for example, a manifest file carries the mapping from
+  each trajectory to its temperature between the SPIB and ThermoMaps stages),
+  rather than re-deriving information.
+- **Config-driven.** All parameters live in YAML; scripts contain no
+  system-specific values.
+- **Reproducible defaults.** Where a choice affects correctness (for example,
+  whether to proceed on an incomplete dataset), the default is the safe one.

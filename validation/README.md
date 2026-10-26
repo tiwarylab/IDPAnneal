@@ -1,39 +1,45 @@
-# validation  (analysis, not a pipeline module)
+# validation
 
-Compares three ensembles to check whether IDPAnneal (and the training MD it is
-built on) reproduces an independent, longer validation MD:
+Analysis notebooks that compare a generated ensemble against molecular dynamics.
+This is not a pipeline stage; it reads the outputs of module 5 and produces the
+scientific validation.
 
-    training.pkl         training MD, SPIB-native            (format 1)
-    validation.pkl       longer independent MD, SPIB-projected (format 1)
-    idpanneal_<seed>.pkl generated + backmapped              (format 2)
+Three ensembles are compared, all expressed in the same reaction-coordinate
+space:
 
-All three live in the SAME SPIB latent space, because validation.pkl is projected
-through the SPIB model trained on the training MD (not a new SPIB). That is the
-key to making the comparison valid.
+| Ensemble | File | Source |
+|----------|------|--------|
+| Training MD | `training.pkl` | the MD the model was trained on |
+| Validation MD | `validation.pkl` | an independent, longer MD |
+| Generated | `idpanneal_<seed>.pkl` | generated and backmapped (module 5) |
 
-## Building the pickles
-- training.pkl, idpanneal_<seed>.pkl: produced by module 5
-  (generation_and_backmapping: build_reference.py, backmap.py).
-- validation.pkl: build_reference.py with --project-spib, pointed at the longer
-  validation MD. It computes MD observables (rg/e2e/asph/dssp) from the
-  validation trajectories, and gets spib1/spib2/spib_label by projecting the
-  validation MD through the TRAINED SPIB (AMINO OPs -> training scaling ->
-  trained encoder -> trained decoder MLP -> argmax label). Example:
+The validation MD is projected through the reaction coordinate that was trained
+on the training MD, so all three ensembles share the same coordinate system and
+state definitions and can be compared directly.
 
-      python generation_and_backmapping/build_reference.py \
-        --config <generation.yaml> --project-spib \
-        --spib-dir <training spib_out> --md-root <validation MD root> \
-        --out <...>/validation.pkl
+## Building the reference pickles
 
-## Notebooks (faithful ports, deduplicated)
-- compare_rg.ipynb          -- Rg vs temperature + Rg distributions, all three ensembles
-- compare_dssp.ipynb        -- helix/beta/coil fractions vs T (from raw dssp codes),
-                               plus per-residue helix/beta propensity
-- compare_fes_states.ipynb  -- FES in SPIB space (-log H contours) + per-temperature
-                               state populations (table + lines)
+`training.pkl` and the generated ensembles are produced by module 5.
+`validation.pkl` is produced by the same reference builder in projection mode,
+pointed at the longer MD:
 
-## helpers.py
-Shared: dssp_to_fractions, spib_labels_unique (your exact functions), pickle
-loaders (format 1 / format 2), per-frame SS fractions, block-averaged SEM,
-state populations. Secondary-structure fractions are derived here from the raw
-8-state dssp codes stored in the pickles.
+```bash
+generation_and_backmapping/build_reference.py <run-file> --project-spib \
+  --md-root <validation-MD> --out <...>/validation.pkl
+```
+
+In this mode the MD observables are computed from the validation trajectories,
+while the reaction-coordinate values and state labels come from applying the
+trained model to the validation MD.
+
+## Notebooks
+
+| Notebook | Compares |
+|----------|----------|
+| `compare_rg.ipynb` | Radius of gyration versus temperature, and its distribution. |
+| `compare_dssp.ipynb` | Helix, strand, and coil fractions versus temperature. |
+| `compare_fes_states.ipynb` | Free-energy surface in reaction-coordinate space and metastable-state populations. |
+
+Each notebook takes the paths to the three pickles at the top and reads shared
+functions from `helpers.py`. Secondary-structure fractions are computed in the
+notebooks from the raw eight-state codes stored in the pickles.

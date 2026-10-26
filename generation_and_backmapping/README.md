@@ -1,55 +1,77 @@
-# Module 5: generation_and_backmapping
+# Module 5 — generation and backmapping
 
-Generates new conformational ensembles at any temperature from the trained
-ThermoMaps model (module 4), and backmaps the generated SPIB-latent samples to
-real structures via nearest-neighbour matching against the training MD.
+Generates new conformational ensembles from the trained ThermoMaps model
+(module 4) at any temperature, and maps each generated sample back to a real
+all-atom structure.
+
+Backmapping is done by nearest-neighbour matching in the reaction-coordinate
+space: each generated point is matched to the closest frame of the MD reference
+(within a distance cutoff), and that frame's structure and properties are
+adopted. The result is an ensemble of real structures whose distribution follows
+the generated model at the requested temperature.
+
+## Pipeline
 
 ```
-sequence -> ... -> SPIB RC + states -> TM model  (modules 1-4)
-                                         |
-                       sample_tm  ->  generated IB points (per temperature)
-                                         |
-                       backmap    ->  nearest training-MD frame  ->  idpanneal_<seed>.pkl
+trained TM model
+  |
+  v  sample_tm        generated reaction-coordinate samples per temperature
+  |
+  v  backmap          nearest MD-reference frame per sample
+  |
+  v  idpanneal_<seed>.pkl   generated ensemble (properties per temperature)
 ```
 
-## Pieces
-- `build_reference.py` -- builds `training.pkl` (FORMAT 1: `Dict[temp][idx][prop]`)
-  by combining module-3 MD observables (rg, e2e, asph, per-residue 8-state dssp)
-  with SPIB latents + labels, frame-aligned, plus per-frame provenance
-  (`_traj`/`_top`/`_frame`) so matched frames can be pulled back as structures.
-- `sample_tm.py` -- vendored TM generator (uses the shared thermodynamic-maps
-  package from module 4). Loads `run_metadata.pt` + a seed's checkpoint, samples
-  `num_samples` IB points per temperature -> `T=<T>_P=<P>/*.npz`.
-- `backmap.py` -- latent-NN backmapping. Standardizes generated + reference
-  latents with the same training-MD scaler, matches each generated point to the
-  nearest reference frame within `backmap_max_distance`, and writes
-  `idpanneal_<seed>.pkl` (FORMAT 2: `Dict[temp][prop]`) with rg/e2e/asph/dssp/
-  spib1/spib2/spib_label + `eps` (acceptance distance). `--emit-structures`
-  also writes the matched frames as a DCD+PDB per temperature.
+A reference of the MD is built once and reused:
 
-## Formats
-- FORMAT 1 (training.pkl, validation.pkl): `Dict[temp][idx][prop]`, idx = center 0-9
-- FORMAT 2 (idpanneal_<seed>.pkl): `Dict[temp][prop]`, after backmapping
-Properties (same names both): rg, e2e, asph, dssp (frames x residues, raw
-8-state codes H/B/E/G/I/T/S/space), spib1, spib2, spib_label; idpanneal adds eps.
-Helix/strand/coil fractions are derived from the raw dssp codes in analysis.
+```
+build_reference  ->  training.pkl   (MD observables + reaction-coordinate values)
+```
 
-## Run
+## Components
+
+| Script | Role |
+|--------|------|
+| `build_reference.py` | Build the MD reference (`training.pkl`): per-frame radius of gyration, end-to-end distance, asphericity, secondary structure, and reaction-coordinate values, with provenance so matched frames can be recovered as structures. |
+| `sample_tm.py` | Generate reaction-coordinate samples from a trained model at the requested temperatures. |
+| `backmap.py` | Match generated samples to the nearest reference frame and write the generated ensemble. |
+| `run_generation.sh` | Orchestrator: build the reference, then sample and backmap for each model seed. |
+
+## Running
+
 ```bash
-./run_generation.sh ../runs/<system>/<system>.yaml                 # full pipeline
-./run_generation.sh ../runs/<system>/<system>.yaml --emit-structures
-./run_generation.sh ../runs/<system>/<system>.yaml --skip-reference  # reuse training.pkl
-# GPU batch:
-sbatch generation.sl ../runs/<system>/<system>.yaml
+./run_generation.sh <run-file>                    # full pipeline
+./run_generation.sh <run-file> --emit-structures  # also write matched frames as trajectories
+./run_generation.sh <run-file> --skip-reference   # reuse an existing reference
 ```
 
-## Config (`config/generation.yaml`) -- examples
-- md_layout (framework | legacy), protein_selection, keep_frames
-- seeds (same as trained TM seeds), num_samples (100000), sample_batch_size
-- sample_temperatures (default = the 6 MD training temps; user can add more, e.g.
-  280..460), sample_pressures ([0])
-- backmap_max_distance (latent-space cutoff), emit_structures
+Sampling runs on GPU; the reference build and backmapping run on CPU. The module
+uses the `idp-env` environment from module 4.
 
-## Env
-Single `idp-env` (torch + mdtraj + einops + scipy + sklearn), built by module 4's
-`install.sh`. Sampling uses the torch side; reference build + backmap use mdtraj/scipy.
+## Output format
+
+The MD reference pickles (`training.pkl`, and `validation.pkl` if built) are
+nested by temperature and trajectory index:
+
+```
+data[temperature][index][property]
+```
+
+The generated ensembles (`idpanneal_<seed>.pkl`) are nested by temperature:
+
+```
+data[temperature][property]
+```
+
+Both carry the same properties: radius of gyration (`rg`), end-to-end distance
+(`e2e`), asphericity (`asph`), per-residue secondary structure (`dssp`, raw
+eight-state codes), the two reaction-coordinate values (`spib1`, `spib2`), and
+the state label (`spib_label`). The generated ensembles additionally carry
+`eps`, the backmapping distance for each accepted sample.
+
+## Configuration
+
+`config/generation.yaml`. The main keys are the temperatures to generate at
+(`sample_temperatures`), the number of samples (`num_samples`), and the
+backmapping acceptance cutoff (`backmap_max_distance`). See `CONFIG.md` for the
+full list.

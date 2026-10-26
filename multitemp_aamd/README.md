@@ -15,19 +15,20 @@ multitemp_aamd/rep_<i>/T_<temp>/   OpenMM equil + 200 ns production
 multitemp_aamd/prep_array.sl       SLURM array: prep all centers in parallel (CPU)
 ```
 
-## Environments (two, by design)
-GROMACS-CUDA and OpenMM-CUDA conflict in one conda env, and prep doesn't need a
-GPU — so prep and production use separate envs:
-- `gmx-env` : GROMACS (CPU) — system prep
-- `omm-env` : OpenMM + ParmEd + MDTraj + NetCDF4 (CUDA) — equilibration + production
+## Environments
+
+System preparation and MD production use separate environments, because the
+GROMACS and OpenMM CUDA builds cannot coexist in one environment and preparation
+does not need a GPU:
+- `gmx-env` — GROMACS (CPU), for system preparation
+- `omm-env` — OpenMM (CUDA), for equilibration and production
 
 ## Install (one time)
 ```bash
 cd ../shared && cp paths.sh.template paths.sh && $EDITOR paths.sh    # if not done
 cd ../multitemp_aamd && ./install.sh      # builds tools/gmx-env (CPU) + tools/omm-env (CUDA)
 ```
-The production SLURM activates `idp-env`; either name the OpenMM env that, or
-edit `slurm/production.sl` to activate `tools/omm-env`.
+Both environments are built under `tools/` by `install.sh`.
 
 ## Config (`config/sim.yaml`) — all parameters, nothing hardcoded
 `forcefield`, `water`, `water_gmx`, `salt_conc`, `box_dist`, `ff_select`,
