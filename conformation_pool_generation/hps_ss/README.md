@@ -24,7 +24,23 @@ $MAMBA_BIN run -p tools/hoomd-env python run_hpsss.py \
 ```
 Produces `hpsss_out/Production_dump.dcd` (the CG trajectory) and `system.gsd`.
 
-Convert a frame to PDB:
+## Backmapping to all-atom (cg2all)
+HPS-SS is a Calpha-based coarse-grained model, so (like CALVADOS) its trajectory
+is backmapped to all-atom with cg2all before pooling with the other generators.
+First prepare the CG trajectory, then run cg2all (in its own env):
+```bash
+# 1. prepare (CA-named topology, unwrap/center) -- in the hoomd-env or any mdtraj env
+python backmap_hpsss.py --sequence TDP-43_CTD.dat \
+    --dcd hpsss_out/Production_dump.dcd --out-dir hpsss_out --name hpsss
+
+# 2. cg2all backmap (in the cg2all env from the CALVADOS generator)
+convert_cg2all -p hpsss_out/hpsss_fixed_cg.pdb -d hpsss_out/hpsss_cg.dcd \
+    -o hpsss_out/traj_AA.dcd -opdb hpsss_out/top_AA.pdb \
+    --cg CalphaBasedModel --device cpu
+```
+This produces `traj_AA.dcd` + `top_AA.pdb`, the all-atom ensemble for module 2.
+
+Convert a single CG frame to PDB (for inspection):
 ```bash
 python gsd2pdb.py --gsd hpsss_out/system.gsd --seq <three-letter-seq> --out frame0.pdb
 ```
