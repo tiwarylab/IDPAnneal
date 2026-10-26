@@ -19,3 +19,6 @@ clustering/validation/selected_structures_all/
 clustering/validation/IN_selected_structures.pdf
 clustering/validation/IN_data_pool/
 tmp/
+conformation_pool_generation/hps_ss/hpsss_run.log
+conformation_pool_generation/hps_ss/hpsss_TDP43_run/
+conformation_pool_generation/hps_ss/tools/
