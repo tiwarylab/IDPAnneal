@@ -176,36 +176,37 @@ complete reference; the keys most often tuned per system are:
 
 ## References
 
-The framework integrates the following methods. Please cite the relevant papers
-when using IDPAnneal.
+The framework integrates established methods and tools; please cite the relevant
+work when using IDPAnneal. Full BibTeX entries are in [`references.bib`](references.bib).
 
-**Order parameters, reaction coordinate, and generative model (module 4):**
-- AMINO — P. Ravindra, Z. Smith, P. Tiwary, "Automatic mutual information noise
-  omission (AMINO): generating order parameters for molecular systems,"
-  *Molecular Systems Design & Engineering* **5**, 339–348 (2020).
-  DOI: 10.1039/C9ME00115H
-- SPIB — D. Wang, P. Tiwary, "State predictive information bottleneck,"
-  *Journal of Chemical Physics* **154**, 134111 (2021).
-  arXiv:2011.10127
-- Thermodynamic Maps — L. Herron, K. Mondal, J. S. Schneekloth, P. Tiwary,
-  "Inferring phase transitions and critical exponents from limited observations
-  with thermodynamic maps," *PNAS* **121** (52), e2321971121 (2024).
-  DOI: 10.1073/pnas.2321971121
-- Exponentially Tilted Thermodynamic Maps (expTM) — the temperature/pressure/
-  chemical-potential-conditioned generative model used here.
-  arXiv:2503.15080
+**Conformational pool generation (module 1)**
+- AlphaFold2 — Jumper et al., *Nature* (2021) [`jumper2021highly`]
+- ColabFold — Mirdita et al., *Nature Methods* (2022) [`mirdita2022colabfold`]
+- CALVADOS — Tesei & Lindorff-Larsen, *Open Res. Eur.* (2023) [`tesei2023improved`];
+  Tesei et al., *PNAS* (2021) [`tesei2021accurate`]
+- cg2all backmapping — Heo & Feig, *Structure* (2024) [`heo2024one`]
+- HOOMD-blue — Anderson et al., *Comput. Mater. Sci.* (2020) [`anderson2020hoomd`]
+  (the HPS-SS coarse-grained generator — Rizuan et al., *JCIM* — will be added)
 
-**Conformational pool generation (module 1):**
-- ColabFold — M. Mirdita, K. Schütze, Y. Moriwaki, L. Heo, S. Ovchinnikov,
-  M. Steinegger, "ColabFold: making protein folding accessible to all,"
-  *Nature Methods* **19**, 679–682 (2022). DOI: 10.1038/s41592-022-01488-1
-- AlphaFold2 — J. Jumper et al., "Highly accurate protein structure prediction
-  with AlphaFold," *Nature* **596**, 583–589 (2021).
-  DOI: 10.1038/s41586-021-03819-2
-- CALVADOS — G. Tesei, K. Lindorff-Larsen, "Improved predictions of phase
-  behaviour of intrinsically disordered proteins by tuning the interaction
-  range," *Open Research Europe* **2**, 94 (2022).
-  DOI: 10.12688/openreseurope.14967.2
-- cg2all (backmapping) — L. Heo, M. Feig, "One bead per residue can describe all-
-  atom protein structures," *Structure* **32**, 97–111 (2024).
-  DOI: 10.1016/j.str.2023.10.013
+**Multi-temperature all-atom MD (module 3)**
+- OpenMM — Eastman et al., *PLoS Comput. Biol.* (2017) [`eastman2017openmm`]
+- GROMACS — Páll et al., *J. Chem. Phys.* (2020) [`pall2020heterogeneous`]
+- Protein force fields — Amber03ws, Best et al., *JCTC* (2014) [`best2014balanced`];
+  Amber03wsc, Phan et al., *Nat. Commun.* (2025) [`phan2025optimized`];
+  a99SB-disp, Robustelli et al., *PNAS* (2018) [`robustelli2018developing`]
+- TIP4P/2005 water — Abascal & Vega, *J. Chem. Phys.* (2005) [`abascal2005general`]
+
+**Learning thermodynamics (module 4)**
+- AMINO — Ravindra, Smith & Tiwary, *Mol. Syst. Des. Eng.* (2020) [`ravindra2020automatic`]
+- SPIB — Wang & Tiwary, *J. Chem. Phys.* (2021) [`wang2021state`]
+- Thermodynamic Maps — Wang, Herron & Tiwary, *PNAS* (2022) [`wang2022from`];
+  Herron et al., *PNAS* (2024) [`herron2024inferring`]
+- Exponentially tilted Thermodynamic Maps (temperature, pressure, chemical
+  potential) — Lee et al., *Nat. Commun.* (2026) [`lee2026predicting`]
+- AlphaFold2-RAVE / af2rave (feature and filtering methods) — Vani et al., *JCTC*
+  (2023) [`vani2023af2rave`]; Teng et al., *Digital Discovery* (2025) [`teng2025af2rave`]
+
+**Analysis and underlying methods**
+- MDTraj — McGibbon et al., *Biophys. J.* (2015) [`mcgibbon2015mdtraj`]
+- DSSP secondary structure — Kabsch & Sander, *Biopolymers* (1983) [`kabsch1983dictionary`]
+- Denoising diffusion probabilistic models — Ho et al. (2020) [`ho2020denoising`]
