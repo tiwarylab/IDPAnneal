@@ -1,0 +1,150 @@
+"""
+prep_spib.py  --  module 4 (learning_thermodynamics) SPIB preparation.
+
+Reads AMINO's selected-order-parameter colvars (colvar_<i>_<T>.npy, produced by
+the AMINO stage), generates SPIB's initial state labels via PCA + KMeans, and
+writes a ready-to-run config.ini pointing at the colvars + labels.
+
+This is the SPIB-specific prep (moved out of the AMINO stage). AMINO owns "which
+order parameters + their values"; SPIB owns labels + config + training.
+
+Inputs (from the AMINO stage output dir):
+    colvar_<i>_<T>.npy        scaled selected-OP time series per (center, temp)
+Outputs (into the SPIB output dir):
+    pca_labels/labels_<n>_pca.npy   one-hot initial state labels (one per traj)
+    config.ini                       auto-filled from discovered colvars
+    (training results land in SPIB_*/ when test_model_advanced.py runs)
+"""
+
+import os
+import sys
+import glob
+import argparse
+import configparser
+import numpy as np
+
+
+def discover_colvars(amino_dir, temps=None):
+    """Find colvar_<i>_<T>.npy in the AMINO output dir, ordered temp-major then
+    center (matching the original notebook's concatenation order:
+    all centers at T0, then all centers at T1, ...). Returns (ordered_paths,
+    temps_used, centers)."""
+    files = glob.glob(os.path.join(amino_dir, "colvar_*_*.npy"))
+    if not files:
+        raise FileNotFoundError(f"no colvar_<i>_<T>.npy in {amino_dir} (run AMINO first)")
+    # parse (center, temp)
+    parsed = {}
+    for f in files:
+        base = os.path.basename(f)[:-4]            # colvar_<i>_<T>
+        _, i, T = base.split("_")
+        parsed[(int(T), int(i))] = f
+    all_temps = sorted({T for (T, i) in parsed})
+    if temps:
+        all_temps = [t for t in [int(x) for x in temps] if t in all_temps]
+    centers = sorted({i for (T, i) in parsed})
+    ordered = []
+    for T in all_temps:
+        for i in centers:
+            if (T, i) in parsed:
+                ordered.append(parsed[(T, i)])
+    return ordered, all_temps, centers
+
+
+def pca_kmeans_labels(colvar_list, n_comp=50, num_init_labels=100, seed=42):
+    """PCA -> KMeans on the pooled colvars; return one-hot initial labels per
+    trajectory (matches the spib_prep notebook)."""
+    from sklearn.decomposition import PCA
+    from sklearn.cluster import KMeans
+    pooled = np.concatenate(colvar_list)
+    n_comp = min(n_comp, pooled.shape[1])
+    pca = PCA(n_components=n_comp).fit(pooled)
+    proj = pca.transform(pooled)
+    km = KMeans(n_clusters=num_init_labels, random_state=seed, n_init=10).fit(proj)
+    onehot = np.eye(num_init_labels, dtype=np.int8)[km.labels_]
+    # split back per trajectory
+    labels, start = [], 0
+    for tr in colvar_list:
+        stop = start + tr.shape[0]
+        labels.append(onehot[start:stop, :])
+        start = stop
+    return labels, pca, proj
+
+
+def write_config(template, out_ini, colvar_paths, label_paths, overrides):
+    """Fill the config template: data lists + any Model/Training overrides."""
+    cfg = configparser.ConfigParser(allow_no_value=True)
+    cfg.optionxform = str
+    cfg.read(template)
+    cfg.set("Data", "traj_data", "[" + ",".join(colvar_paths) + "]")
+    cfg.set("Data", "initial_labels", "[" + ",".join(label_paths) + "]")
+    for (sec, key), val in overrides.items():
+        if cfg.has_section(sec):
+            cfg.set(sec, key, val)
+    with open(out_ini, "w") as fh:
+        cfg.write(fh)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True, help="spib.yaml")
+    ap.add_argument("--amino-dir", default=None, help="AMINO colvar dir (overrides config)")
+    ap.add_argument("--out-dir", default=None, help="SPIB output dir (overrides config)")
+    a = ap.parse_args()
+
+    import yaml
+    cfg = yaml.safe_load(open(a.config))
+    amino_dir = a.amino_dir or cfg.get("amino_colvar_dir")
+    out_dir = a.out_dir or cfg.get("out_dir")
+    if not amino_dir or not out_dir:
+        raise SystemExit("ERROR: set amino_colvar_dir and out_dir (config or CLI)")
+    os.makedirs(out_dir, exist_ok=True)
+
+    colvar_paths, temps, centers = discover_colvars(amino_dir, cfg.get("temps"))
+    print(f"[spib-prep] {len(colvar_paths)} colvars  temps={temps} centers={centers}")
+
+    colvar_list = [np.load(p) for p in colvar_paths]
+    print(f"[spib-prep] colvar shapes: {colvar_list[0].shape} ... x{len(colvar_list)}")
+
+    # PCA + KMeans initial labels
+    labels, pca, proj = pca_kmeans_labels(
+        colvar_list,
+        n_comp=int(cfg.get("pca_n_comp", 50)),
+        num_init_labels=int(cfg.get("num_init_labels", 100)),
+        seed=int(cfg.get("random_seed", 42)))
+    labels_dir = os.path.join(out_dir, "pca_labels")
+    os.makedirs(labels_dir, exist_ok=True)
+    label_paths = []
+    for n, lab in enumerate(labels):
+        p = os.path.join(labels_dir, f"labels_{n}_pca.npy")
+        np.save(p, lab)
+        label_paths.append(p)
+    print(f"[spib-prep] wrote {len(label_paths)} PCA-KMeans label files "
+          f"({cfg.get('num_init_labels', 100)} initial states)")
+
+    # auto-generate config.ini (absolute paths so SPIB can run from anywhere)
+    template = cfg.get("config_template",
+                       os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                    "config.ini.template"))
+    overrides = {}
+    sp = cfg.get("spib", {})
+    for key in ("dt", "d", "encoder_type", "neuron_num1", "neuron_num2"):
+        if key in sp:
+            overrides[("Model Parameters", key)] = str(sp[key])
+    for key in ("batch_size", "beta", "learning_rate", "threshold", "patience",
+                "refinements", "lr_scheduler_step_size", "lr_scheduler_gamma",
+                "log_interval"):
+        if key in sp:
+            overrides[("Training Parameters", key)] = str(sp[key])
+    for key in ("seed", "UpdateLabel", "SaveTrajResults"):
+        if key in sp:
+            overrides[("Other Controls", key)] = str(sp[key])
+    out_ini = os.path.join(out_dir, "config.ini")
+    write_config(template, out_ini,
+                 [os.path.abspath(p) for p in colvar_paths],
+                 [os.path.abspath(p) for p in label_paths], overrides)
+    print(f"[spib-prep] wrote config.ini -> {out_ini}")
+    print(f"[spib-prep] done. Next: run SPIB with  test_model_advanced.py -config {out_ini}")
+
+
+if __name__ == "__main__":
+    main()

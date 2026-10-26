@@ -27,7 +27,7 @@ import numpy as np
 import mdtraj as md
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from af2amino import AMINO
+from amino import AMINO
 
 
 # --------------------------------------------------------------------------- #

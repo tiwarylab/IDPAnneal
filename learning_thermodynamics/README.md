@@ -1,47 +1,45 @@
 # Module 4: learning_thermodynamics
 
-Three stages: **AMINO** -> SPIB -> TM. This is the **AMINO** stage.
+Learns reaction coordinates and metastable-state thermodynamics from the
+multi-temperature MD (module 3). Three stages: **AMINO -> SPIB -> TM**.
 
-AMINO reduces the (large) set of pairwise-distance order parameters from the
-multi-temperature MD to a small, non-redundant informative set, and prepares the
-SPIB inputs.
+```
+amino/   stage 1 -- AMINO: reduce pairwise-distance order parameters to a small
+                    non-redundant informative set (vendored af2rave AMINO)
+spib/    stage 2 -- SPIB: learn RCs + metastable states from the AMINO OPs
+                    (vendored tiwarylab SPIB); prep builds PCA/KMeans initial
+                    labels + config.ini
+tm/      stage 3 -- (coming next)
+```
 
-**Input:**  `runs/<system>/<run_id>/multitemp_aamd/rep_<i>/T_<temp>/traj*.nc`
-            (module-3 protein-subset trajectories; temperatures discovered from T_<temp>/)
-**Output:** `runs/<system>/<run_id>/learning_thermodynamics/amino/`
-            COLVAR .dat per (center,temp), selected-feature dicts, AMINO order
-            parameters, and `spib_inputs/` (scaled colvar .npy + feature dict) for SPIB.
+Clean boundary: AMINO owns "which order parameters + their values"; SPIB owns
+"initial labels + config + training". SPIB reads AMINO's colvars directly.
 
-## AMINO is vendored (no af2rave install)
-`amino/af2amino/` contains the real af2rave AMINO source (amino.py + wrapper.py +
-colvar.py from tiwarylab/af2rave), made standalone (numpy + tqdm + mdtraj only).
-
-## Install (one time)
+## Install
 ```bash
 cd ../shared && cp paths.sh.template paths.sh && $EDITOR paths.sh   # if not done
-cd ../learning_thermodynamics && ./install.sh     # builds tools/amino-env (CPU)
+cd ../learning_thermodynamics && ./install.sh      # amino-env (CPU) + spib-env (GPU)
 ```
 
 ## Run
 ```bash
-./run_module.sh ../runs/<system>/<system>.yaml      # [--run-id ID]
+# stage 1: AMINO
+./run_module.sh ../runs/<system>/<system>.yaml                 # -> amino/
+
+# stage 2: SPIB (after AMINO)
+spib/run_spib.sh ../runs/<system>/<system>.yaml               # prep + submit GPU SLURM
+spib/run_spib.sh ../runs/<system>/<system>.yaml --prep-only   # labels + config.ini only
 ```
-Reads module-3 MD trajectories for that (system, run_id); writes to
-`.../learning_thermodynamics/amino/`. An all-in-one notebook
-(`amino/amino_pipeline.ipynb`) does every step interactively with plots.
 
-## Config (`config/amino.yaml`) -- all examples, nothing hardcoded
-- `atom_type`: CA (default) | CB
-- `cv_mode`: threshold (fixed `cv_threshold`) | target (auto to ~`cv_target`)
-- `keep_ns`: 200 ns cap per trajectory
-- `cv_frames_per_traj`: CV-filter pass strides each traj to ~this many frames
-  (AMINO itself uses ALL frames of the CV-selected features)
-- `amino_n`: 100 (max order parameters AMINO considers; user-tunable)
-- `ignore_correlated_feats`: false; `corr_threshold`: 0.9
+Each stage also has an all-in-one notebook (`amino/amino_pipeline.ipynb`,
+`spib/spib_prep.ipynb`) for interactive work with plots.
 
-## Notes
-- Temperatures are discovered from the `T_<temp>/` dirs, not configured.
-- Two striding regimes by design: cheap CV filter on ~1000 frames/traj; AMINO on
-  all frames.
-- The `.nc` cadence is 0.05 ns/frame (20 frames/ns), so `keep_ns=200` -> 4000 frames.
-- SPIB and TM are the next stages (added later), consuming `spib_inputs/`.
+## Output
+```
+runs/<system>/<run_id>/learning_thermodynamics/
+  amino/   amino_selected_features.pkl, colvar_<i>_<T>.npy, scaling
+  spib/    pca_labels/, config.ini, SPIB_*/ (trained RC + refined states)
+```
+
+See `amino/` and `spib/` subdir READMEs + `config/{amino,spib}.yaml` for params.
+Both AMINO and SPIB are vendored upstream code (from tiwarylab), run as-is.
