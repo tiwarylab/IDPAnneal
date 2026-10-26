@@ -1,3 +1,7 @@
+# CALVADOS env spec. install.sh rewrites cuda-version to match the host driver
+# (or OPENMM_CUDA_VERSION from paths.sh). The CALVADOS package is pip-installed
+# from github by install.sh, not here. No 'name:' key -- it conflicts with the
+# '-p <prefix>' install mode in some micromamba versions (empty-package-name error).
 channels:
   - conda-forge
 dependencies:

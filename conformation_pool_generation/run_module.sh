@@ -30,13 +30,17 @@ CFCACHE="$TOOLS/colabfold/cache"
 CALV_ENV="$TOOLS/calvados/env"
 CG2ALL_ENV="$TOOLS/cg2all/env"
 SINGLE_IDR_SRC="$TOOLS/calvados/CALVADOS/examples/single_IDR"
+HPSSS_ENV="$TOOLS/hpsss/env"
+HPSSS_SRC="$MODULE/hps_ss"
 
 HELPER="$MODULE/helper.py"
 CF_YAML="$MODULE/config/colabfold.yaml"
 CAL_YAML="$MODULE/config/calvados.yaml"
+HPSSS_YAML="$MODULE/config/hpsss.yaml"
 THIS_MODULE="conformation_pool"
 RMSA_SUB=AF2_rMSA
 CAL_SUB=calvados
+HPSSS_SUB=hps_ss
 
 STANDARDIZE="${STANDARDIZE:-0}"
 MINIMIZE="${MINIMIZE:-0}"
@@ -126,13 +130,45 @@ run_colabfold () {
   micromamba run -p "$CALV_ENV" python "$HELPER" warn-downstream "$RUN_ROOT" "$THIS_MODULE"
 }
 
+
+run_hpsss () {
+  local work="$BASE/$HPSSS_SUB"
+  if [ "$(micromamba run -p "$CALV_ENV" python "$HELPER" check-collision "$work" $FORCEFLAG)" = "stop" ]; then return 0; fi
+  echo "--- [cgmd:hps-ss] HPS-SS coarse-grained simulation (HOOMD v2) ---"
+  mkdir -p "$work"
+  # the generator reads a one-letter sequence file; write the run's FASTA sequence to one
+  local seqfile="$work/sequence.dat"
+  micromamba run -p "$CALV_ENV" python -c "
+import sys
+seq=''.join(l.strip() for l in open('$FASTA') if not l.startswith('>'))
+open('$seqfile','w').write(seq+'\n')
+"
+  # CG simulation (HOOMD v2 env)
+  micromamba run -p "$HPSSS_ENV" python "$HPSSS_SRC/run_hpsss.py" \
+      --config "$HPSSS_YAML" --sequence "$seqfile" --out-dir "$work"
+
+  echo "--- [cg2all] backmap CG -> all-atom ---"
+  micromamba run -p "$CG2ALL_ENV" python "$HPSSS_SRC/backmap_hpsss.py" \
+      --sequence "$seqfile" --dcd "$work/Production_dump.dcd" --out-dir "$work" --name hpsss
+  micromamba run -p "$CG2ALL_ENV" convert_cg2all \
+      -p "$work/hpsss_fixed_cg.pdb" -d "$work/hpsss_cg.dcd" \
+      -o "$work/traj_AA.dcd" -opdb "$work/top_AA.pdb" \
+      --cg CalphaBasedModel --device cpu
+  micromamba run -p "$CG2ALL_ENV" python "$HELPER" finalize-cg2all "$work"
+  if [ "$STANDARDIZE" = "1" ]; then
+    micromamba run -p "$CALV_ENV" python "$HELPER" amber-standardize \
+      "$work/traj_AA.dcd" "$work/top_AA.pdb" "$work/traj_AA.dcd" "$work/top_AA.pdb" $MINFLAG
+  fi
+  micromamba run -p "$CALV_ENV" python "$HELPER" warn-downstream "$RUN_ROOT" "$THIS_MODULE"
+}
+
 # ============================== CGMD =========================================
 run_cgmd () {
   case "$CGMD" in
     "" )       echo "--- [cgmd] no engine set in run file -> SKIP ---"; return 0 ;;
     calvados ) run_calvados ;;
-    hps-ss )   echo "ERROR: cgmd 'hps-ss' not yet implemented"; exit 2 ;;
-    * )        echo "ERROR: unknown cgmd '$CGMD' (use calvados)"; exit 2 ;;
+    hps-ss )   run_hpsss ;;
+    * )        echo "ERROR: unknown cgmd '$CGMD' (use calvados or hps-ss)"; exit 2 ;;
   esac
 }
 

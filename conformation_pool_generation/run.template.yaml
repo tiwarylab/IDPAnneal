@@ -17,4 +17,4 @@ colabfold:
   msa_depths:
     - [8, 16]
 
-cgmd: calvados               # calvados | hps-ss (not yet) | empty to skip CGMD
+cgmd: calvados               # calvados | hps-ss | empty to skip CGMD

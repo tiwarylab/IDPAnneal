@@ -18,11 +18,22 @@ all-atom and pooled with the other generators' output in module 2 (clustering).
 - `config/hpsss.yaml` -- all run parameters
 
 ## Run
+HPS-SS is normally run through the module orchestrator as the `cgmd: hps-ss`
+backend (see ../README.md) -- `run_module.sh` runs the CG simulation, prepares
+the trajectory, and backmaps it to all-atom with cg2all. The files here are the
+engine it drives:
+- `run_hpsss.py`   -- config-driven CG simulation (build -> equilibrate -> produce)
+- `hpsss_lib.py`   -- force field, system builder, sequence parsing
+- `backmap_hpsss.py` -- prepare the CG trajectory for cg2all
+- `gsd2pdb.py`     -- convert a gsd frame to a CA-bead PDB
+- `stats_module.dat` -- HPS-SS per-residue parameters
+
+To run the CG simulation standalone (e.g. for development), with the HOOMD v2
+environment built by the module install:
 ```bash
-$MAMBA_BIN run -p tools/hoomd-env python run_hpsss.py \
-    --config config/hpsss.yaml --sequence TDP-43_CTD.dat --out-dir ./hpsss_out
+$MAMBA_BIN run -p ../tools/hpsss/env python run_hpsss.py \
+    --config ../config/hpsss.yaml --sequence <seq.dat> --out-dir <dir>
 ```
-Produces `hpsss_out/Production_dump.dcd` (the CG trajectory) and `system.gsd`.
 
 ## Backmapping to all-atom (cg2all)
 HPS-SS is a Calpha-based coarse-grained model, so (like CALVADOS) its trajectory

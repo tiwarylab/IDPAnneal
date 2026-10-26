@@ -1,0 +1,11 @@
+# HPS-SS coarse-grained generator env (HOOMD-blue v2). The generator uses the v2
+# API (hoomd.deprecated, context.initialize, md.pair.table), removed in v3+.
+# gsd pinned to 2.x to match the v2-era API used by the scripts.
+channels:
+  - conda-forge
+dependencies:
+  - python=3.9
+  - hoomd=2.9.*
+  - gsd=2.*
+  - numpy
+  - pyyaml
