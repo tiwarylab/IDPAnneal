@@ -195,8 +195,8 @@
  [ impropers ]
     -C    CA     N     H
     CA    +N     C     O
-    N     CA     C    +N    285.5        0.75        1
-                        
+    N     CA     C    +N    285.5        0.75       1
+
 [ GLY ] ; HAx atoms assigned new ff03 atom type
  [ atoms ]
      N    N           -0.374282    1
@@ -917,8 +917,8 @@
     -C    CA     N     H
     CA    +N     C     O
     CG   OE1    CD   OE2
-    N     CA     C    +N    285.5        0.75       1
-                    
+    N     CA     C    +N    285.5        0.75        1
+ 
 [ ASP ]
  [ atoms ]
      N    N           -0.558201    1

@@ -18,3 +18,4 @@ __pycache__/
 clustering/validation/selected_structures_all/
 clustering/validation/IN_selected_structures.pdf
 clustering/validation/IN_data_pool/
+tmp/
