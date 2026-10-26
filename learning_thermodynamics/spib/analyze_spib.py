@@ -88,7 +88,8 @@ def project_starts(starts_glob, ref_topology, ref_selection, features_pkl,
 
     feats = pickle.load(open(features_pkl, "rb"))
     # ordered feature keys f0..f(N-1) so columns match the colvars/scaling
-    keys = sorted(feats, key=lambda k: int(k[1:]))
+    keys = list(feats)   # NATIVE dict order = AMINO result order = colvar column order
+    # (do NOT sort: colvar columns follow amino.result order, not f-number order)
     capairs = []
     for k in keys:
         ai, aj = feats[k]["pair"]
