@@ -27,10 +27,15 @@ scaled TIP4P/2005s water models:
 | `amber03ws` | Amber03w with protein-water interactions scaled (Best et al. 2014). The default; used for the validated runs. Includes the Luo & Roux (2010) potassium parameters. |
 | `amber03w-sc` | Amber03w with side-chain-water interactions scaled (Phan et al. 2025). |
 | `amber99sbws-STQp` | Water-scaled ff99SB variant (Phan et al. 2025). |
-| `amber99sbws-stq` | Water-scaled modification of ff99SB (Best et al. 2012). |
+| `amber99sbws` | ff99SBws, water-scaled ff99SB (Best et al. 2014). |
+| `amber99sbws-stq` | ff99SBws with polar-residue (STQ) corrections for low-complexity IDPs (Tang et al. 2020). |
+| `a99SBdisp` | a99SB-disp (Robustelli et al. 2018), with its own TIP4P-D-based water model. |
 
 Select one with the `forcefield` key in `config/sim.yaml` and the matching water
-model (for example TIP4P/2005s) with the `water` key. See `CONFIG.md`.
+model with the `water` / `water_select` keys. The water-scaled Amber force fields
+use TIP4P/2005s (`water_select: tip4p2005s`); a99SB-disp uses its own water model
+(`water_select: a99SBdisp_water`). The menu number is resolved from each force
+field's `watermodels.dat` automatically, so only the name is needed. See `CONFIG.md`.
 
 ## Environments
 

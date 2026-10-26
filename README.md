@@ -192,10 +192,11 @@ work when using IDPAnneal. Full BibTeX entries are in [`references.bib`](referen
 - OpenMM — Eastman et al., *PLoS Comput. Biol.* (2017) [`eastman2017openmm`]
 - GROMACS — Páll et al., *J. Chem. Phys.* (2020) [`pall2020heterogeneous`]
 - Protein force fields (water-scaled Amber variants for disordered proteins):
-  Amber03ws — Best et al., *JCTC* (2014) [`best2014balanced`];
+  Amber03ws and Amber99SBws — Best et al., *JCTC* (2014) [`best2014balanced`];
   Amber03w-sc and Amber99SBws-STQp — Phan et al., *Nat. Commun.* (2025)
   [`phan2025optimized`];
-  Amber99SBws-stq — Best et al. (2012) [CITATION TO ADD];
+  Amber99SBws-stq — Tang, Fawzi & Mittal, *JPCB* (2020) [`tang2020refining`];
+  a99SB-disp — Robustelli et al., *PNAS* (2018) [`robustelli2018developing`];
   all built on ff99SB, Hornak et al., *Proteins* (2006) [`hornak2006comparison`],
   and the water-scaling approach of Best & Hummer, *JPCB* (2009) [`best2009hummer`]
 - Potassium ion parameters — Luo & Roux, *JPCL* (2010) [`luo2010simulation`]
