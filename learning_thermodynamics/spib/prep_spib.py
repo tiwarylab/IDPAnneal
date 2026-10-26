@@ -143,6 +143,28 @@ def main():
                  [os.path.abspath(p) for p in colvar_paths],
                  [os.path.abspath(p) for p in label_paths], overrides)
     print(f"[spib-prep] wrote config.ini -> {out_ini}")
+
+    # ---- TM manifest: the explicit SPIB -> TM contract ----
+    # Each SPIB trajectory index k (in traj_data / colvar_paths order) maps to a
+    # temperature (parsed from colvar_<i>_<T>.npy) and pressure (0 by default).
+    # TM's loader consumes this instead of re-deriving the file->temperature map.
+    import re
+    import json
+    pressures_cfg = cfg.get("pressures")   # optional list aligned with temps
+    manifest = []
+    for k, p in enumerate(colvar_paths):
+        m = re.search(r"colvar_\d+_(\d+)\.npy", os.path.basename(p))
+        T = int(m.group(1)) if m else None
+        # pressure: from an optional {temp: pressure} map in config, else 0
+        P = 0
+        if isinstance(pressures_cfg, dict) and T in pressures_cfg:
+            P = pressures_cfg[T]
+        manifest.append({"traj": k, "temp": T, "pressure": P,
+                         "file": os.path.basename(p)})
+    with open(os.path.join(out_dir, "tm_manifest.json"), "w") as fh:
+        json.dump({"spib_prefix": None, "trajectories": manifest}, fh, indent=2)
+    print(f"[spib-prep] wrote tm_manifest.json ({len(manifest)} trajectories) "
+          f"-> {out_dir}/tm_manifest.json")
     print(f"[spib-prep] done. Next: run SPIB with  test_model_advanced.py -config {out_ini}")
 
 

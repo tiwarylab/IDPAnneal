@@ -9,7 +9,7 @@ FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 source "$FRAMEWORK/shared/paths.sh"
 : "${MAMBA_BIN:?set MAMBA_BIN in shared/paths.sh}"
 MM="$MAMBA_BIN"
-AENV="$MODULE/tools/amino-env"; SENV="$MODULE/tools/spib-env"
+AENV="$MODULE/tools/amino-env"; SENV="$MODULE/tools/spib-tm-env"
 mkdir -p "$MODULE/tools"
 
 # 1) AMINO env (CPU)
@@ -19,9 +19,9 @@ else echo "[1/2] amino-env (CPU)"; "$MM" create -y -p "$AENV" -c conda-forge \
 "$MM" run -p "$AENV" python -c "import sys; sys.path.insert(0,'$MODULE/amino'); from amino import AMINO; print('amino-env + vendored AMINO OK')"
 
 # 2) SPIB env (GPU, torch)
-if [ -d "$SENV" ]; then echo "[2/2] spib-env exists -> skip";
-else echo "[2/2] spib-env (GPU torch)"; "$MM" create -y -p "$SENV" \
+if [ -d "$SENV" ]; then echo "[2/2] spib-tm-env exists -> skip";
+else echo "[2/2] spib-tm-env (GPU torch + einops, for SPIB + TM)"; "$MM" create -y -p "$SENV" \
   -c pytorch -c nvidia -c conda-forge \
-  python=3.11 pytorch pytorch-cuda=12.1 numpy scikit-learn matplotlib pyyaml; fi
-"$MM" run -p "$SENV" python -c "import torch; print('spib-env torch', torch.__version__, 'cuda-avail', torch.cuda.is_available())"
+  python=3.11 pytorch pytorch-cuda=12.1 numpy scikit-learn matplotlib einops pyyaml tqdm scipy; fi
+"$MM" run -p "$SENV" python -c "import torch; print('spib-tm-env torch', torch.__version__, 'cuda-avail', torch.cuda.is_available())"
 echo "=== learning_thermodynamics install complete: amino-env + spib-env ==="

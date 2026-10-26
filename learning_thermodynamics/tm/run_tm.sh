@@ -1,0 +1,63 @@
+#!/bin/bash
+# tm/run_tm.sh  (TRAINING only; generation is module 5)
+#   ./run_tm.sh <run.yaml> [--run-id ID]
+# Trains the ThermoMaps diffusion model on the SPIB IB-space representations,
+# using the SPIB tm_manifest.json as the explicit file->temperature contract.
+# Writes the trained model + run_metadata.pt (the module-4 -> module-5 handoff).
+set -euo pipefail
+MODULE="$(cd "$(dirname "$0")/.." && pwd)"           # learning_thermodynamics/
+FRAMEWORK="$(cd "$MODULE/.." && pwd)"
+[ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
+source "$FRAMEWORK/shared/paths.sh"
+: "${RUNS:?set RUNS}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
+export PATH="$(dirname "$MAMBA_BIN"):$PATH"
+MM="$MAMBA_BIN"
+ENV="$MODULE/tools/spib-tm-env"
+TMPKG="$MODULE/tm/thermodynamic-maps"
+HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
+CFG="$MODULE/config/tm.yaml"
+
+RUN_YAML=""; CLI_RUN_ID=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --run-id) CLI_RUN_ID="$2"; shift 2 ;;
+    *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
+  esac
+done
+[ -n "$RUN_YAML" ] || { echo "usage: run_tm.sh <run.yaml> [--run-id ID]"; exit 1; }
+RUN_YAML="$(readlink -f "$RUN_YAML")"
+[ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $RUN_YAML"; exit 1; }
+
+read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")
+RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
+SPIB_DIR="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/spib"
+OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/tm"
+MANIFEST="$SPIB_DIR/tm_manifest.json"
+[ -d "$SPIB_DIR" ] || { echo "ERROR: no SPIB output at $SPIB_DIR (run SPIB first)"; exit 1; }
+[ -f "$MANIFEST" ] || { echo "ERROR: no tm_manifest.json at $MANIFEST (re-run SPIB prep)"; exit 1; }
+mkdir -p "$OUT/models" "$OUT/outputs/original_training"
+echo "=== TM training: $NAME / $RUN_ID ==="
+
+# read YAML params
+y () { "$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$CFG')).get('$1',''))"; }
+PREFIX="$(y file_prefix)"; SUFFIX="$(y file_suffix)"
+STMIN="$(y scaled_temperature_min)"; STMAX="$(y scaled_temperature_max)"
+PERTURB="$(y perturb_scale)"; EPOCHS="$(y epochs)"; BS="$(y train_batch_size)"
+LR="$(y learning_rate)"; MD="$(y model_dim)"; NR="$(y num_resolutions)"
+DT="$(y diffusion_timesteps)"; SEED="$(y seed)"; CKID="$(y checkpoint_id)"
+STRICT=""; [ "$(y strict)" = "True" ] && STRICT="--strict"
+
+export PYTHONPATH="$TMPKG/src"
+"$MM" run -p "$ENV" python "$TMPKG/runfile/train_tm.py" \
+  --manifest "$MANIFEST" \
+  --data-dir "$SPIB_DIR/SPIB" \
+  --file-prefix "$PREFIX" --file-suffix "$SUFFIX" \
+  --scaled-temperature-min "$STMIN" --scaled-temperature-max "$STMAX" \
+  --perturb-scale "$PERTURB" \
+  --epochs "$EPOCHS" --train-batch-size "$BS" --learning-rate "$LR" \
+  --model-dim "$MD" --num-resolutions "$NR" --diffusion-timesteps "$DT" \
+  --seed "$SEED" \
+  --model-dir "$OUT/models" --checkpoint-id "$CKID" \
+  --output-dir "$OUT/outputs/original_training" $STRICT
+echo "=== TM training done -> $OUT (model + run_metadata.pt) ==="
+echo "    Generation/sampling: module 5 (generation_and_backmapping), reads run_metadata.pt"

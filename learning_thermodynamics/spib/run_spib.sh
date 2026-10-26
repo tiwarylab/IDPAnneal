@@ -12,7 +12,7 @@ source "$FRAMEWORK/shared/paths.sh"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"
 AENV="$MODULE/tools/amino-env"      # prep uses sklearn (CPU) -> amino-env is fine
-SENV="$MODULE/tools/spib-env"
+SENV="$MODULE/tools/spib-tm-env"
 SPIB_SRC="$MODULE/spib/spib_src"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/spib.yaml"

@@ -1,0 +1,29 @@
+# Module 4 -- TM (ThermoMaps) TRAINING config. Examples; edit per system.
+# Generation/sampling lives in module 5 (generation_and_backmapping).
+
+# --- input: SPIB output (the IB-space representations + the tm_manifest.json) ---
+# spib_dir is set by run_tm.sh from the run file; it holds SPIB/ + tm_manifest.json
+# spib_dir: /path/to/runs/<system>/<run_id>/learning_thermodynamics/spib
+# out_dir:  /path/to/runs/<system>/<run_id>/learning_thermodynamics/tm
+
+# SPIB representation file naming (the per-traj 2D IB files SPIB wrote)
+file_prefix: "Unweighted_d=2_t=100_b=0.0001_learn=0.000100_"
+file_suffix: "_mean_representation0.npy"
+
+# --- conditions ---
+# Temperature is the active condition (read from tm_manifest.json). Pressure
+# defaults to 0; set a {temp: pressure} map in the SPIB prep config to vary it.
+scaled_temperature_min: 1
+scaled_temperature_max: 15
+perturb_scale: 0.0
+strict: false            # false = skip missing manifest files; true = hard-fail
+
+# --- training ---
+epochs: 50
+train_batch_size: 256
+learning_rate: 0.0001
+model_dim: 128
+num_resolutions: 4
+diffusion_timesteps: 200
+seed: 42
+checkpoint_id: model

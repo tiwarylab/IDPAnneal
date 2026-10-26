@@ -1,0 +1,16 @@
+# Shared GPU env for SPIB + TM (renamed from spib). torch(+CUDA) + einops (TM).
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pytorch
+  - pytorch-cuda=12.1
+  - numpy
+  - scikit-learn
+  - matplotlib
+  - einops
+  - pyyaml
+  - tqdm
+  - scipy
