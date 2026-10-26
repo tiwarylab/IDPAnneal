@@ -56,21 +56,25 @@ def spib_prefix(spib_subdir):
     return hits[0][: -len("z_mean_encoder_weight0.npy")]
 
 
-def md_traj_path(md_root, center, temp, layout):
-    """Resolve the MD trajectory + topology for (center, temp) under the chosen
-    layout. 'framework' = runs/.../multitemp_aamd/rep_<i>/T_<T>/; 'legacy' =
-    <root>/rep_<i>/openmm_<T>/."""
+def md_traj_path(md_root, center, temp, layout, traj_name, top_name, top_selection):
+    """Resolve (trajectory, topology) for (center, temp).
+
+    legacy    : traj = <root>/rep_<i>/openmm_<T>/<traj_name>
+                top  = <root>/rep_<i>/<top_name>   (rep-level, e.g. start_sys.pdb);
+                the topology is sliced to top_selection (e.g. 'not water') so its
+                atom count matches the stripped trajectory.
+    framework : traj = <root>/rep_<i>/T_<T>/<traj_name>
+                top  = <root>/rep_<i>/T_<T>/<top_name> (fallback system.gro)
+    """
     if layout == "legacy":
-        d = os.path.join(md_root, f"rep_{center}", f"openmm_{temp}")
-        return (os.path.join(d, "traj1.nc"), os.path.join(d, "start_sys.pdb"),
-                os.path.join(md_root, f"rep_{center}", "start_pro.pdb"))
-    # framework
+        traj = os.path.join(md_root, f"rep_{center}", f"openmm_{temp}", traj_name)
+        top = os.path.join(md_root, f"rep_{center}", top_name)
+        return traj, top
     d = os.path.join(md_root, f"rep_{center}", f"T_{temp}")
-    top = os.path.join(d, "system.gro")
+    top = os.path.join(d, top_name)
     if not os.path.isfile(top):
-        top = os.path.join(d, "start_sys.pdb")
-    return (os.path.join(d, "traj1.nc"), top,
-            os.path.join(md_root, f"rep_{center}", "start_pro.pdb"))
+        top = os.path.join(d, "system.gro")
+    return os.path.join(d, traj_name), top
 
 
 def main():
@@ -88,9 +92,13 @@ def main():
     md_root = a.md_root or cfg["md_root"]
     out = a.out or cfg.get("reference_out", os.path.join(spib_dir, "training.pkl"))
     layout = cfg.get("md_layout", "framework")
-    selection = cfg.get("md_selection", "not water")        # for traj loading
+    top_selection = cfg.get("md_selection", "not water")    # subset topology to match stripped traj
     prot_selection = cfg.get("protein_selection", "protein")
+    traj_name = cfg.get("traj_name", "traj1.nc")
+    top_name = cfg.get("topology", "start_sys.pdb")
     keep_frames = cfg.get("keep_frames")                    # cap per traj (align w/ SPIB)
+    # cache the sliced topology per rep (rep-level topology shared across temps)
+    _subset_top_cache = {}
 
     manifest = load_tm_manifest(spib_dir)
     prefix = spib_prefix(os.path.join(spib_dir, "SPIB"))
@@ -102,7 +110,8 @@ def main():
         # center from the colvar filename colvar_<i>_<T>.npy
         m = re.search(r"colvar_(\d+)_\d+", e.get("file", ""))
         center = int(m.group(1)) if m else k
-        traj_f, top_f, _ = md_traj_path(md_root, center, temp, layout)
+        traj_f, top_f = md_traj_path(md_root, center, temp, layout,
+                                     traj_name, top_name, top_selection)
         if not (os.path.isfile(traj_f) and os.path.isfile(top_f)):
             print(f"[ref] WARNING skip (missing MD): {traj_f}"); continue
 
@@ -111,16 +120,25 @@ def main():
         labels = np.load(f"{prefix}traj{k}_labels0.npy")                  # (nf, nstates)
         spib_label = np.asarray(spib_labels_unique(labels))
 
-        # MD observables
-        t = md.load(traj_f, top=top_f)
+        # MD observables -- load traj against the selection-subset of the topology
+        # so the topology atom count matches the stripped trajectory.
+        if top_f not in _subset_top_cache:
+            full = md.load(top_f)
+            _subset_top_cache[top_f] = full.atom_slice(full.topology.select(top_selection))
+        subtop = _subset_top_cache[top_f]
+        t = md.load(traj_f, top=subtop)
         sel = t.topology.select(prot_selection)
         t = t.atom_slice(sel)
         nf = t.n_frames
         if keep_frames is not None:
             nf = min(nf, int(keep_frames))
             t = t[:nf]
-        # align frame counts across SPIB + MD (use the min)
+        # align frame counts across SPIB + MD (use the min); warn on mismatch
         n = min(nf, len(spib1spib2), len(spib_label))
+        if not (nf == len(spib1spib2) == len(spib_label)):
+            print(f"[ref] NOTE T={temp} center={center}: frame counts differ "
+                  f"(MD {nf}, spib {len(spib1spib2)}, labels {len(spib_label)}) "
+                  f"-> using first {n}")
         t = t[:n]
         rg = md.compute_rg(t)
         asph = md.asphericity(t)
@@ -133,7 +151,8 @@ def main():
             "dssp": dssp[:n],
             "spib1": spib1spib2[:n, 0], "spib2": spib1spib2[:n, 1],
             "spib_label": spib_label[:n],
-            "_traj": traj_f, "_top": top_f, "_frame": np.arange(n),
+            "_traj": traj_f, "_top": top_f, "_top_selection": top_selection,
+            "_frame": np.arange(n),
         }
         print(f"[ref] T={temp} center={center}: {n} frames")
 

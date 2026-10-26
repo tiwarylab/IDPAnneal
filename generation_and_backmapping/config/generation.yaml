@@ -7,8 +7,10 @@
 
 # --- reference (training.pkl) build ---
 md_layout: framework            # framework (rep_<i>/T_<T>/) | legacy (rep_<i>/openmm_<T>/)
+traj_name: "traj1.nc"           # production trajectory (traj0 = equilibration)
+topology: "start_sys.pdb"       # topology; legacy=rep-level (rep_<i>/<topology>), framework=per-T
+md_selection: "not water"       # subset the topology to match the stripped .nc atom count
 protein_selection: "protein"    # atoms kept for rg/dssp/e2e
-md_selection: "not water"
 keep_frames: 4000               # cap per traj to align with SPIB (200 ns); null = all
 # reference_out: .../training.pkl   # default: <spib_dir>/training.pkl
 

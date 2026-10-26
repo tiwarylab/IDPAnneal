@@ -69,8 +69,9 @@ def pool_reference(reference):
                 prop_keys = [k for k in d if not k.startswith("_")]
             for k in prop_keys:
                 props[k].append(np.asarray(d[k])[:n])
+            sel = d.get("_top_selection")
             for fi in range(n):
-                prov.append((d["_traj"], d["_top"], int(d["_frame"][fi])))
+                prov.append((d["_traj"], d["_top"], sel, int(d["_frame"][fi])))
     latents = np.concatenate(lat)
     pooled = {}
     for k in prop_keys:
@@ -144,10 +145,15 @@ def main():
             # group matched frames by source trajectory to load each once
             by_traj = defaultdict(list)
             for pooled_i in sel:
-                tf, tp, fr = prov[pooled_i]
-                by_traj[(tf, tp)].append(fr)
-            for (tf, tp), frs in by_traj.items():
-                t = md.load(tf, top=tp)
+                tf, tp, tsel, fr = prov[pooled_i]
+                by_traj[(tf, tp, tsel)].append(fr)
+            for (tf, tp, tsel), frs in by_traj.items():
+                top = md.load(tp)
+                if tsel:
+                    top = top.atom_slice(top.topology.select(tsel))
+                    t = md.load(tf, top=top)
+                else:
+                    t = md.load(tf, top=tp)
                 frames.append(t[frs])
             if frames:
                 full = frames[0] if len(frames) == 1 else frames[0].join(frames[1:])
