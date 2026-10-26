@@ -56,8 +56,14 @@ def load_spib_model(prefix, checkpoint=None, device="cpu"):
     state_dict). prefix is the SPIB output prefix; checkpoint defaults to
     <prefix>cpt0/IB_final_cpt.pt."""
     import torch
+    import glob as _glob
     if checkpoint is None:
-        checkpoint = f"{prefix}cpt0/IB_final_cpt.pt"
+        # the checkpoint dir is "<prefix without trailing _>cpt0" (SPIB drops the
+        # trailing underscore before cpt0). Try that, then a couple of fallbacks.
+        cands = [f"{prefix.rstrip('_')}cpt0/IB_final_cpt.pt",
+                 f"{prefix}cpt0/IB_final_cpt.pt"]
+        cands += _glob.glob(f"{prefix.rstrip('_')}*cpt0/IB_final_cpt.pt")
+        checkpoint = next((c for c in cands if os.path.isfile(c)), cands[0])
     enc_w = np.load(prefix + "z_mean_encoder_weight0.npy")
     enc_b = np.load(prefix + "z_mean_encoder_bias0.npy")
     sd = torch.load(checkpoint, map_location=device, weights_only=False)["state_dict"]
@@ -91,7 +97,9 @@ def amino_colvar_on_traj(t, features_pkl, ref_subtop, scaling_dir, atom_type="CA
     on. Returns (n_frames, n_features)."""
     import pickle
     import mdtraj as md
-    ca_ref = list(ref_subtop.select("name %s" % atom_type))
+    # ref_subtop may be a Trajectory or a Topology; get its topology either way
+    ref_top = ref_subtop.topology if hasattr(ref_subtop, "topology") else ref_subtop
+    ca_ref = list(ref_top.select("name %s" % atom_type))
     ca_pos = {a: k for k, a in enumerate(ca_ref)}
     feats = pickle.load(open(features_pkl, "rb"))
     keys = list(feats)                               # NATIVE order = colvar column order
@@ -177,11 +185,25 @@ def main():
     spib_model = ref_subtop = features_pkl = scaling_dir = None
     if a.project_spib:
         spib_model = load_spib_model(prefix)
-        features_pkl = cfg.get("amino_features",
-                               os.path.join(spib_dir, "spib_inputs",
-                                            "amino_selected_features.pkl"))
-        scaling_dir = cfg.get("amino_scaling_dir",
-                              os.path.join(spib_dir, "spib_inputs"))
+        # the AMINO features + scaling live in the AMINO colvar dir, which SPIB's
+        # config.ini points at (traj_data = <amino_colvar_dir>/colvar_<i>_<T>.npy).
+        # Config keys override; else derive from config.ini; else fall back.
+        amino_colvar_dir = None
+        cfgini = os.path.join(spib_dir, "config.ini")
+        if os.path.isfile(cfgini):
+            import configparser
+            cp = configparser.ConfigParser(allow_no_value=True); cp.optionxform = str
+            cp.read(cfgini)
+            raw = cp.get("Data", "traj_data", fallback="").replace("[", "").replace("]", "")
+            first = raw.split(",")[0].strip()
+            if first:
+                amino_colvar_dir = os.path.dirname(first)
+        features_pkl = cfg.get("amino_features") or (
+            os.path.join(amino_colvar_dir, "amino_selected_features.pkl")
+            if amino_colvar_dir else
+            os.path.join(spib_dir, "spib_inputs", "amino_selected_features.pkl"))
+        scaling_dir = cfg.get("amino_scaling_dir") or (
+            amino_colvar_dir or os.path.join(spib_dir, "spib_inputs"))
         print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
               f"features={os.path.basename(features_pkl)}")
 
