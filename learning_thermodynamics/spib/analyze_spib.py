@@ -67,6 +67,58 @@ def free_energy(x, y, bins=100):
     return xe, ye, f
 
 
+def project_starts(starts_glob, ref_topology, ref_selection, features_pkl,
+                   scaling_dir, prefix, atom_type="CA"):
+    """Project start PDBs into the SPIB IB space.
+
+    AMINO stored its selected features as atom-index pairs into the reference
+    trajectory subset (ref_topology + ref_selection, e.g. start_sys.pdb +
+    'not water'). We map each pair atom -> its order-position among the subset's
+    CA atoms, then compute the same CA-CA distances on each start PDB (which has
+    the same CA residues in order), scale with AMINO's min/range, and apply the
+    SPIB linear encoder (weight + bias) to get 2D IB coordinates.
+    """
+    import pickle, glob as _glob
+    import mdtraj as _md
+    # reference subset topology AMINO indexed into
+    full = _md.load(ref_topology)
+    sub = full.atom_slice(full.topology.select(ref_selection))
+    ca_list = list(sub.topology.select("name %s" % atom_type))   # ordered CA atom indices
+    ca_pos = {ai: k for k, ai in enumerate(ca_list)}             # atom index -> CA order position
+
+    feats = pickle.load(open(features_pkl, "rb"))
+    # ordered feature keys f0..f(N-1) so columns match the colvars/scaling
+    keys = sorted(feats, key=lambda k: int(k[1:]))
+    capairs = []
+    for k in keys:
+        ai, aj = feats[k]["pair"]
+        if ai not in ca_pos or aj not in ca_pos:
+            raise ValueError(f"feature {k} atoms {ai},{aj} are not {atom_type} atoms")
+        capairs.append((ca_pos[ai], ca_pos[aj]))            # CA-order indices
+
+    min_all = np.load(os.path.join(scaling_dir, "min_all.npy"))
+    range_all = np.load(os.path.join(scaling_dir, "range_all.npy"))
+    if len(min_all) != len(keys):
+        raise SystemExit(f"ERROR: scaling has {len(min_all)} features but AMINO has "
+                         f"{len(keys)}. Point --scaling-dir at the AMINO-selected "
+                         f"scaling (the spib_inputs/ dir), not the CV-selected one.")
+    W = np.load(f"{prefix}z_mean_encoder_weight0.npy")       # (d, n_features)
+    b = np.load(f"{prefix}z_mean_encoder_bias0.npy")         # (d,)
+
+    pts = []
+    for pdb in sorted(_glob.glob(starts_glob),
+                      key=lambda p: int(re.search(r"rep_(\d+)", p).group(1))
+                      if re.search(r"rep_(\d+)", p) else 0):
+        t = _md.load(pdb)
+        ca = t.topology.select("name %s" % atom_type)        # this PDB's CAs, in order
+        pairs = np.array([[ca[i], ca[j]] for (i, j) in capairs])
+        d = _md.compute_distances(t, pairs)[0]               # (n_features,) nm
+        x = (d - min_all) / range_all
+        z = x @ W.T + b                                      # (d,)
+        pts.append(z[:2])
+    return np.array(pts)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--spib-out", required=True,
@@ -74,6 +126,17 @@ def main():
     ap.add_argument("--dt-frames", type=float, default=100,
                     help="lag in frames (for titles; ns = dt*0.05)")
     ap.add_argument("--bins", type=int, default=100)
+    ap.add_argument("--starts-pdb-glob", default=None,
+                    help="glob for start PDBs to project as origins, e.g. "
+                         "'/path/rep_*/start_pro.pdb' (replaces per-traj first frames)")
+    ap.add_argument("--starts-topology", default=None,
+                    help="reference topology AMINO indexed into (e.g. a rep's start_sys.pdb)")
+    ap.add_argument("--starts-selection", default="not water",
+                    help="selection AMINO used on the reference topology")
+    ap.add_argument("--amino-features", default=None,
+                    help="amino_selected_features.pkl (the 79 pairs)")
+    ap.add_argument("--scaling-dir", default=None,
+                    help="dir with min_all.npy / range_all.npy (AMINO output)")
     a = ap.parse_args()
 
     spib_dir = os.path.join(a.spib_out, "SPIB")
@@ -107,6 +170,20 @@ def main():
     with open(os.path.join(a.spib_out, "state_count.txt"), "w") as fh:
         fh.write(f"non_zero_states {n_spib_labels}\n")
 
+    # ---- project start PDBs into IB space (optional) ----
+    start_proj = None
+    if a.starts_pdb_glob:
+        if not (a.starts_topology and a.amino_features):
+            raise SystemExit("ERROR: --starts-pdb-glob needs --starts-topology "
+                             "and --amino-features")
+        # scaling lives beside the AMINO-selected features (spib_inputs/); default
+        # to that dir so the 79-feature scaling always matches the 79 features.
+        scaling_dir = a.scaling_dir or os.path.dirname(os.path.abspath(a.amino_features))
+        start_proj = project_starts(a.starts_pdb_glob, a.starts_topology,
+                                    a.starts_selection, a.amino_features,
+                                    scaling_dir, prefix)
+        print(f"[analyze] projected {len(start_proj)} start structures into IB space")
+
     # ---- plot 1: initial vs converged labels + free energy ----
     ca = spib_color(spib_labels_all)
     ca_init = spib_color(init_labels_all)
@@ -120,8 +197,13 @@ def main():
     ax.set_xlabel("$IB_1$"); ax.set_ylabel("$IB_2$")
     ax = plt.subplot(1, 3, 2)
     sc = ax.scatter(lspace_all[:, 0], lspace_all[:, 1], s=5, c=ca, cmap="plasma", alpha=0.4)
-    for i, p in enumerate(start_pts):
-        ax.plot(p[0], p[1], "*", mfc="w" if i < 10 else "r", ms=10, mec="k")
+    # origins: projected start PDBs (cluster-center starts) if provided, else per-traj first frames
+    if start_proj is not None:
+        marks = start_proj
+    else:
+        marks = np.array(start_pts)
+    for p in marks:                                   # all markers the same color
+        ax.plot(p[0], p[1], "*", mfc="r", ms=12, mec="k", mew=0.8)
     plt.colorbar(sc, ax=ax, label="Converged labels"); ax.set_title(f"dt = {dt_ns} ns"); ax.set_xlabel("$IB_1$")
     ax = plt.subplot(1, 3, 3)
     cf = ax.contourf(xe, ye, f.T, levels=lvls, cmap="plasma")
@@ -164,6 +246,8 @@ def main():
         xx = (bx[:-1] + bx[1:]) / 2; yy = (by[:-1] + by[1:]) / 2
         fT = -np.log(h); fT -= np.nanmin(fT[np.isfinite(fT)])
         mxT = np.max(fT[np.isfinite(fT)]); lv = np.arange(0, mxT, 0.8)
+        if len(lv) < 2:
+            ax.set_title(f"{T} K (sparse)"); ax.axis("off"); continue
         cf = ax.contourf(xx, yy, fT.T, levels=lv, cmap="plasma")
         ax.contour(xx, yy, fT.T, colors="w", levels=lv, linewidths=0.2)
         ax.set_title(f"{T} K"); ax.set_xlabel("$IB_1$")
