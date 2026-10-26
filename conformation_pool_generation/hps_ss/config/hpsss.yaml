@@ -1,0 +1,28 @@
+# HPS-SS coarse-grained generator (module 1) config. Examples; edit per system.
+# Runs locally with HOOMD-blue v2.
+
+# --- input / output ---
+sequence: TDP-43_CTD.dat       # one-letter amino acid sequence file
+# out_dir: ./hpsss_out         # output directory (or pass --out-dir)
+forcefield: stats_module.dat   # HPS-SS per-residue parameters (ships with the module)
+
+# --- run ---
+temperature: 300               # K
+dt_factor: 10                  # dt = dt_factor * 0.020455814925 fs
+equil_steps: 100000            # short equilibration (bonds + pair only)
+production_steps: 30000000     # production (full SS force field)
+seed: 12341
+limit_hours: 48                # wall-clock cap for the production run
+
+# --- model / box ---
+box_pad: 50.0                  # box = 3.8 * n_residues + box_pad (Angstrom)
+pair_epsilon: 0.2              # Ashbaugh-Hatch epsilon
+debye_kappa: 0.1              # Yukawa (Debye) screening
+r_cut: 35.0                   # electrostatics cutoff
+damping_ps: 1.0               # Langevin damping (1/gamma), ps
+angle_e_alpha: 4.3            # SS angle potential helix-basin depth
+
+# --- output cadence ---
+log_period: 10000
+dump_period: 10000             # Production_dump.dcd frame period
+restart_period: 10000
