@@ -58,11 +58,12 @@ if [ -z "$STEMPS" ]; then
   STEMPS="$("$MM" run -p "$ENV" python -c "import json;d=json.load(open('$SPIB_DIR/tm_manifest.json'));print(' '.join(str(t) for t in sorted(set(e['temp'] for e in d['trajectories']))))")"
 fi
 export PYTHONPATH="$TMPKG/src"
+export TM_PKG_DIR="$TMPKG"
 for SEED in $SEEDS; do
   echo "--- seed $SEED ---"
   SAMP="$OUT/samples_seed${SEED}"
   "$MM" run -p "$ENV" python "$MODULE/sample_tm.py" \
-    --run-metadata "$TM_DIR/outputs/training/run_metadata.pt" \
+    --metadata "$TM_DIR/outputs/training/run_metadata.pt" \
     --model-dir "$TM_DIR/models" \
     --sample-temperatures $STEMPS --sample-pressures $SPRESS \
     --num-samples "$NSAMP" --sample-batch-size "$SBS" --control-strength "$CS" \

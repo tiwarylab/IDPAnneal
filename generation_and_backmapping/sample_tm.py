@@ -11,10 +11,19 @@ import numpy as np
 import torch
 from tqdm.auto import tqdm
 
+import os
+import sys
+# the shared thermodynamic-maps package: src/ (tm.*) + runfile/ (train_tm) live in
+# module 4. PYTHONPATH carries src/; add runfile/ so train_tm imports here too.
+_TM_PKG = os.environ.get("TM_PKG_DIR")
+if _TM_PKG:
+    sys.path.insert(0, os.path.join(_TM_PKG, "src"))
+    sys.path.insert(0, os.path.join(_TM_PKG, "runfile"))
+
 from tm.core.diffusion_model import DiffusionSampler
 from tm.core.loader import scale_pressure, scale_temperature
 
-from run_tm_v1 import build_components, seed_everything
+from train_tm import build_components, seed_everything
 
 
 def parse_args() -> argparse.Namespace:
