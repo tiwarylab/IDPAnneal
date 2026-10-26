@@ -82,9 +82,10 @@ def parse_args() -> argparse.Namespace:
                         help="SPIB tm_manifest.json; when given, the dataset is "
                              "built from it (explicit file->temperature map) "
                              "instead of the positional traj<index> layout")
-    parser.add_argument("--strict", action="store_true",
-                        help="with --manifest: hard-fail on missing files "
-                             "(default: skip missing with a warning)")
+    parser.add_argument("--no-strict", dest="strict", action="store_false",
+                        help="with --manifest: skip missing files with a warning "
+                             "(default: strict -- hard-fail on any missing file)")
+    parser.set_defaults(strict=True)
     parser.add_argument(
         "--output-dir",
         type=Path,

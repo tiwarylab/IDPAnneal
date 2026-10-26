@@ -23,9 +23,11 @@ cv_frames_per_traj: 1000         # CV pass strides each traj to ~this many frame
 
 # --- features + CV selection ---
 atom_type: CA                    # CA | CB
-cv_mode: threshold               # threshold (fixed cv_threshold) | target (auto to ~cv_target)
-cv_threshold: 0.13
-cv_target: 500
+cv_mode: target                  # target (auto-tune to ~cv_target; DEFAULT) | threshold (fixed cv_threshold)
+cv_target: 500                   # target mode: auto-pick the threshold giving ~this many features
+# cv_threshold: 0.13             # threshold mode only: set a fixed cutoff after inspecting the
+                                 # CV histogram in the clustering/picking notebook, then
+                                 # switch cv_mode to threshold
 
 # --- AMINO ---
 amino_n: 100                     # max order parameters (user-tunable)

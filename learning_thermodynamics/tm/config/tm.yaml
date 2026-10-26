@@ -16,7 +16,8 @@ file_suffix: "_mean_representation0.npy"
 scaled_temperature_min: 1
 scaled_temperature_max: 15
 perturb_scale: 0.0
-strict: false            # false = skip missing manifest files; true = hard-fail
+strict: true             # true = hard-fail on any missing manifest file (DEFAULT, ensures
+                         #        the complete dataset is used); false = skip missing with a warning
 
 # --- training ---
 epochs: 50

@@ -45,7 +45,7 @@ STMIN="$(y scaled_temperature_min)"; STMAX="$(y scaled_temperature_max)"
 PERTURB="$(y perturb_scale)"; EPOCHS="$(y epochs)"; BS="$(y train_batch_size)"
 LR="$(y learning_rate)"; MD="$(y model_dim)"; NR="$(y num_resolutions)"
 DT="$(y diffusion_timesteps)"; SEED="$(y seed)"; CKID="$(y checkpoint_id)"; CKINT="$(y checkpoint_interval)"
-STRICT=""; [ "$(y strict)" = "True" ] && STRICT="--strict"
+STRICT=""; [ "$(y strict)" = "False" ] && STRICT="--no-strict"   # default strict=true
 
 export PYTHONPATH="$TMPKG/src"
 "$MM" run -p "$ENV" python "$TMPKG/runfile/train_tm.py" \

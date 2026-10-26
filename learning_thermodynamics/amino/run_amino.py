@@ -107,6 +107,10 @@ def cv_select(cat, mode, cv_threshold, cv_target):
         cv = np.where(mean != 0, std / mean, np.nan)
     navail = int(np.sum(~np.isnan(cv)))
     if mode == "threshold":
+        if cv_threshold is None:
+            raise SystemExit("ERROR: cv_mode=threshold needs cv_threshold set in the "
+                             "config (inspect the CV histogram in the picking notebook "
+                             "first, or use cv_mode=target).")
         keep = np.where((~np.isnan(cv)) & (cv >= cv_threshold))[0]
         print(f"[cv] mode=threshold cv>={cv_threshold}: keeps {len(keep)}/{navail}")
         return keep, float(cv_threshold), cv
@@ -189,8 +193,8 @@ def main():
             cv_blocks.append(d)
     cat = np.concatenate(cv_blocks)
     print(f"[cv-pass] pooled {cat.shape[0]} strided frames, {cat.shape[1]} pairs")
-    keep_idx, thr, cv = cv_select(cat, cfg.get("cv_mode", "threshold"),
-                                  cfg.get("cv_threshold", 0.13),
+    keep_idx, thr, cv = cv_select(cat, cfg.get("cv_mode", "target"),
+                                  cfg.get("cv_threshold", None),
                                   cfg.get("cv_target", 500))
     sel_pairs = pairs[keep_idx]
     headers = [f"f{k}" for k in range(len(keep_idx))]

@@ -197,7 +197,7 @@ class NumpyTrajectoryDataset(Dataset):
         scaled_temperature_max: float = 15.0,
         perturb_scale: float = 0.0,
         max_frames: int | None = None,
-        strict: bool = False,
+        strict: bool = True,
     ) -> "NumpyTrajectoryDataset":
         """Build the dataset from the SPIB tm_manifest.json (the explicit
         file->temperature->pressure contract), instead of a positional
