@@ -7,13 +7,12 @@ water_gmx: tip4p             # -cs solvent box for gmx solvate
 salt_conc: 0.15              # M (NaCl)
 box_dist: 1.2               # nm, octahedron -d padding
 
-# gmx pdb2gmx interactive selections (force-field-dependent):
-#   ff_select: the entry number for the FF when run from forcefields/ (1 = first local .ff)
-#   water_select: the water model to pass to pdb2gmx. Give the water-model NAME
-#     (e.g. tip4p2005s) and setup resolves its menu number from each force
-#     field's watermodels.dat automatically -- this is robust because the menu
-#     order differs between force fields (tip4p2005s is #5 in amber03ws but #8
-#     in amber99sbws-*). A bare number is still accepted and used as-is.
+# gmx pdb2gmx selections:
+#   ff_select: force-field entry number (1 = the local .ff)
+#   water_select: the water-model NAME (e.g. tip4p2005s). Its menu number is
+#     derived from the force field's watermodels.dat automatically, so the
+#     number need not be set and is correct for each force field
+#     (tip4p2005s is #5 in amber03ws, #8 in amber99sbws-*). A number is also ok.
 ff_select: 1
 water_select: tip4p2005s
 

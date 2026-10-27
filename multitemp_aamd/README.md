@@ -16,11 +16,14 @@ multitemp_aamd/prep_array.sl       SLURM array: prep all centers in parallel (CP
 ```
 
 
-## Force fields
+## Force fields and water models
 
-Water-scaled Amber force fields for disordered proteins are included under
-`forcefields/`, each a self-contained GROMACS force field with TIP4P/2005 and the
-scaled TIP4P/2005s water models:
+Several force fields for disordered proteins are included under `forcefields/`,
+each a self-contained GROMACS force field shipping its water models. This work
+uses **amber03ws** and **amber03wsc** (`amber03w-sc`); the others are available
+as options and can be selected or extended. The water-scaled Amber force fields
+ship TIP4P/2005 and the recommended scaled TIP4P/2005s; a99SB-disp ships its own
+TIP4P-D-based water.
 
 | Force field | Description |
 |-------------|-------------|
@@ -31,17 +34,14 @@ scaled TIP4P/2005s water models:
 | `amber99sbws-stq` | ff99SBws with polar-residue (STQ) corrections for low-complexity IDPs (Tang et al. 2020). |
 | `a99SBdisp` | a99SB-disp (Robustelli et al. 2018), with its own TIP4P-D-based water model. |
 
-Select one with the `forcefield` key in `config/sim.yaml` and the matching water
-model with the `water` / `water_select` keys. The water-scaled Amber force fields
-use TIP4P/2005s (`water_select: tip4p2005s`); a99SB-disp uses its own water model
-(`water_select: a99SBdisp_water`). The menu number is resolved from each force
-field's `watermodels.dat` automatically, so only the name is needed. See `CONFIG.md`.
+Choose a force field with the `forcefield` key and its water model by name with
+`water_select` (e.g. `tip4p2005s`) in `config/sim.yaml`. The pdb2gmx menu number
+for that water is derived from the force field's `watermodels.dat` automatically,
+so it need not be set by hand and is correct for each force field. See `CONFIG.md`.
 
 ## Environments
 
-System preparation and MD production use separate environments, because the
-GROMACS and OpenMM CUDA builds cannot coexist in one environment and preparation
-does not need a GPU:
+System preparation and MD production use separate environments:
 - `gmx-env` — GROMACS (CPU), for system preparation
 - `omm-env` — OpenMM (CUDA), for equilibration and production
 
@@ -77,17 +77,13 @@ cd runs/<system>/<run_id>/multitemp_aamd/rep_0/T_300 && sbatch production.sl
 - Production reads `system.{gro,top}` from the parent `rep_<i>/` via symlink, so
   prep runs once per center and all temperatures share it.
 - `run_production.py` writes a full DCD + a protein-subset NetCDF, checkpoints
-  every 1 ns, and touches `simulation.finished` when done. The SLURM auto-restarts
-  from the last checkpoint on "Particle coordinate is NaN".
-- GROMACS prep is CPU + embarrassingly parallel (array), which scales to many
-  centers better than a single GPU GROMACS build would.
-
+  every 1 ns, and touches `simulation.finished` when done.
 
 ## Running the full campaign (many centers x temperatures)
 
 `launch_campaign.sh` is an **idempotent** launcher: re-run it periodically and it
-submits only the runs that are neither finished nor already queued. It converges
-to all-finished, which makes it safe for preemptible (scavenger) nodes.
+submits only the runs that are neither finished nor already queued, converging to
+all-finished.
 
 ```bash
 ./launch_campaign.sh ../runs/<system>/<system>.yaml           # submit all unfinished
@@ -98,7 +94,5 @@ the queue, otherwise submits `production.sl` (which resumes from
 `state_latest.chk`). A per-run `.resubmit_count` guards against a broken run being
 resubmitted forever (`--max-resubmit N`, default 20).
 
-production.sl has `#SBATCH --requeue`, so SLURM auto-requeues preempted jobs; the
-launcher is the safety net for runs that fully die. Thanks to the step-accounting
-in run_production.py, each run converges to exactly `prod_ns` regardless of how
-many times it is interrupted.
+Thanks to the step-accounting in `run_production.py`, each run converges to
+exactly `prod_ns` regardless of how many times it is interrupted or resumed.

@@ -44,10 +44,10 @@ The sequence comes from the run file; the force-field parameters default to
 | Key | Meaning |
 |-----|---------|
 | `temperature` | simulation temperature (K) |
-| `dt_factor` | timestep factor; dt ≈ dt_factor × 1 fs (default ~10 fs/step) |
+| `dt_factor` | timestep factor (default gives ~10 fs/step) |
 | `equil_steps` | equilibration steps (bonds + pair only), before the full force field |
 | `production_steps` | total production steps (default 30,000,000 = 300 ns) |
-| `discard_first_nframes` | leading recorded frames to discard at backmapping (as in CALVADOS) |
+| `discard_first_nframes` | leading recorded frames to discard at backmapping |
 | `dump_period` | frame interval; frames kept = production/dump_period − discard_first_nframes |
 | `seed`, `box_pad`, `pair_epsilon`, `debye_kappa`, `r_cut`, `damping_ps`, `angle_e_alpha` | model/box parameters |
 | `fire_steps` | optional FIRE energy minimization before equilibration (0 = off) |
@@ -55,9 +55,8 @@ The sequence comes from the run file; the force-field parameters default to
 ### Time and frames
 At the default ~10 fs timestep, `production_steps: 30000000` is 300 ns. The whole
 production is recorded (one frame every `dump_period` steps), and the leading
-`discard_first_nframes` frames are dropped at the backmapping step, as in the
-CALVADOS generator. The defaults record 3000 frames and discard the first 1000,
-keeping 2000 over the last 200 ns.
+`discard_first_nframes` frames are dropped at the backmapping step. The defaults
+record 3000 frames and discard the first 1000, keeping 2000 over the last 200 ns.
 
 ### Equilibration
 The chain is built as a straight line and is relaxed during equilibration before

@@ -88,7 +88,7 @@ GROMACS system preparation and OpenMM production.
 |-----|---------|
 | `forcefield` | Force field name (a directory under `forcefields/`): `amber03ws` (default), `amber03w-sc`, `amber99sbws`, `amber99sbws-stq`, `amber99sbws-STQp`, or `a99SBdisp`. |
 | `water` | Water model written into the topology, e.g. `tip4p2005s` (scaled TIP4P/2005) or `tip4p2005`. |
-| `water_select` | The water model for pdb2gmx, given by name; its menu number is resolved from the force field's `watermodels.dat` automatically. Use `tip4p2005s` with the water-scaled Amber force fields, or `a99SBdisp_water` with a99SB-disp (which ships only its own water). A bare number is accepted and used as-is. |
+| `water_select` | Water-model name (e.g. `tip4p2005s`). Its pdb2gmx menu number is derived from the force field's `watermodels.dat` automatically, so it need not be set by hand and is correct per force field. A bare number is also accepted. |
 | `salt_conc` | Salt concentration (M) for ion placement. |
 | `box_dist` | Minimum solute–box distance (nm). |
 | `equil_ns` | Equilibration length (ns). |
