@@ -47,6 +47,9 @@ def discover(mt_dir, traj_glob, temp_glob="T_*"):
             except ValueError:
                 continue
             trajs = sorted(glob.glob(os.path.join(td, traj_glob)))
+            if not trajs:
+                # fallback: raw production segments (pre-join / legacy single-file)
+                trajs = sorted(glob.glob(os.path.join(td, "traj[1-9]*.nc")))
             if trajs:
                 out.setdefault(T, {})[i] = (rep, trajs)
     return out

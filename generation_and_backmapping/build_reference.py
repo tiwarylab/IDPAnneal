@@ -137,15 +137,23 @@ def md_traj_path(md_root, center, temp, layout, traj_name, top_name, top_selecti
     framework : traj = <root>/rep_<i>/T_<T>/<traj_name>
                 top  = <root>/rep_<i>/T_<T>/<top_name> (fallback system.gro)
     """
+    import glob as _glob
+    def _resolve_traj(d):
+        p = os.path.join(d, traj_name)
+        if os.path.isfile(p):
+            return p
+        # fallback: raw production segments (pre-join / legacy single-file)
+        segs = sorted(_glob.glob(os.path.join(d, "traj[1-9]*.nc")))
+        return segs[0] if segs else p
     if layout == "legacy":
-        traj = os.path.join(md_root, f"rep_{center}", f"openmm_{temp}", traj_name)
+        d = os.path.join(md_root, f"rep_{center}", f"openmm_{temp}")
         top = os.path.join(md_root, f"rep_{center}", top_name)
-        return traj, top
+        return _resolve_traj(d), top
     d = os.path.join(md_root, f"rep_{center}", f"T_{temp}")
     top = os.path.join(d, top_name)
     if not os.path.isfile(top):
         top = os.path.join(d, "system.gro")
-    return os.path.join(d, traj_name), top
+    return _resolve_traj(d), top
 
 
 def main():
@@ -170,7 +178,7 @@ def main():
     layout = cfg.get("md_layout", "framework")
     top_selection = cfg.get("md_selection", "not water")    # subset topology to match stripped traj
     prot_selection = cfg.get("protein_selection", "protein")
-    traj_name = cfg.get("traj_name", "traj1.nc")
+    traj_name = cfg.get("traj_name", "traj_joined.nc")
     top_name = cfg.get("topology", "start_sys.pdb")
     keep_frames = cfg.get("keep_frames")                    # cap per traj (align w/ SPIB)
     # cache the sliced topology per rep (rep-level topology shared across temps)

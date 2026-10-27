@@ -96,3 +96,18 @@ resubmitted forever (`--max-resubmit N`, default 20).
 
 Thanks to the step-accounting in `run_production.py`, each run converges to
 exactly `prod_ns` regardless of how many times it is interrupted or resumed.
+
+## Joining trajectories
+
+Each restart/resume writes a new `traj<N>.nc`, so an interrupted run leaves
+`traj1.nc`, `traj2.nc`, ... in a production directory. After the campaign
+finishes, join these into one continuous trajectory per `rep_<i>/T_<temp>/`:
+
+```bash
+./join_trajectories.sh ../runs/<system>/<system>.yaml [--run-id ID]
+```
+
+This trims frames that overlap across restart boundaries and writes
+`traj_joined.nc` in each directory. The downstream stages (AMINO, build_reference)
+read `traj_joined.nc`, falling back to the raw `traj*.nc` segments if no joined
+file is present (single-segment or legacy runs).

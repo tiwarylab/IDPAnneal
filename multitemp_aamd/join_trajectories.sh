@@ -1,0 +1,54 @@
+#!/bin/bash
+# join_trajectories.sh
+#   ./join_trajectories.sh <run.yaml> [--run-id ID] [--force]
+# After a production campaign completes, join the traj*.nc segments in every
+# rep_<i>/T_<temp>/ into a single continuous traj_joined.nc (trimming restart
+# overlaps). Downstream stages (AMINO, build_reference) read traj_joined.nc.
+#
+# Run this once production is finished. It only joins directories that have a
+# simulation.finished marker (complete runs), unless --force is given.
+set -euo pipefail
+MODULE="$(cd "$(dirname "$0")" && pwd)"
+FRAMEWORK="$(cd "$MODULE/.." && pwd)"
+[ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
+source "$FRAMEWORK/shared/paths.sh"
+: "${RUNS:?set RUNS}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
+MM="$MAMBA_BIN"
+ENV="$MODULE/tools/omm-env"           # has mdtraj + netcdf
+HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
+
+RUN_YAML=""; CLI_RUN_ID=""; FORCE=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --run-id) CLI_RUN_ID="$2"; shift 2 ;;
+    --force) FORCE=1; shift ;;
+    *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
+  esac
+done
+[ -n "$RUN_YAML" ] || { echo "usage: join_trajectories.sh <run.yaml> [--run-id ID] [--force]"; exit 1; }
+RUN_YAML="$(readlink -f "$RUN_YAML")"
+read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML" 2>/dev/null) || \
+  NAME="$("$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$RUN_YAML'))['name'])")"
+RUN_ID="${CLI_RUN_ID:-default}"
+BASE="$RUNS/$NAME/$RUN_ID/multitemp_aamd"
+[ -d "$BASE" ] || { echo "ERROR: no campaign at $BASE"; exit 1; }
+echo "=== join trajectories: $NAME / $RUN_ID ==="
+
+joined=0; skipped=0
+for rep in "$BASE"/rep_*/; do
+  i="$(basename "$rep" | sed 's/rep_//')"
+  # topology: per-rep system.gro (shared across temps), or start_sys.pdb
+  TOP="$rep/system.gro"; [ -f "$TOP" ] || TOP="$rep/start_sys.pdb"
+  for td in "$rep"/T_*/; do
+    [ -d "$td" ] || continue
+    T="$(basename "$td" | sed 's/T_//')"
+    if [ "$FORCE" = "0" ] && [ ! -f "$td/simulation.finished" ]; then
+      echo "  rep_$i T_$T: not finished -> skip (use --force to join anyway)"; skipped=$((skipped+1)); continue
+    fi
+    "$MM" run -p "$ENV" python "$MODULE/join_traj.py" \
+      --dir "$td" --topology "$TOP" --selection "not water" -o traj_joined.nc \
+      && joined=$((joined+1)) || { echo "  rep_$i T_$T: join failed"; }
+  done
+done
+echo "=== done: $joined joined, $skipped skipped ==="
+echo "    Downstream (AMINO, build_reference) reads traj_joined.nc."
