@@ -1,5 +1,5 @@
 # HPS-SS coarse-grained generator (module 1) config. Examples; edit per system.
-# Runs locally with HOOMD-blue v2.
+# The sequence comes from the run file; set it here only for standalone use.
 
 # --- input / output ---
 # sequence: provided by run_module.sh from the run file (--sequence); set here only for standalone use
@@ -17,9 +17,7 @@ equil_steps: 100000            # equilibration (bonds + pair only). Keep this
                                # and needs relaxing before the full SS force field,
                                # or production can blow up (NaN). ~100k is safe.
 production_steps: 30000000     # total production = 300 ns at ~10 fs/step
-discard_steps: 10000000        # burn-in NOT recorded = first 100 ns
 seed: 12341
-limit_hours: 48                # wall-clock cap for the production run
 
 # --- model / box ---
 box_pad: 50.0                  # box = 3.8 * n_residues + box_pad (Angstrom)
@@ -31,6 +29,7 @@ angle_e_alpha: 4.3            # SS angle potential helix-basin depth
 
 # --- output cadence ---
 log_period: 10000
-dump_period: 10000             # frames saved over the kept window (300-100=200 ns):
-                               # (30e6 - 10e6) / 10000 = 2000 frames
+dump_period: 10000             # frame interval: 30e6 / 10000 = 3000 frames recorded
 restart_period: 10000
+discard_first_nframes: 1000    # drop leading frames at backmap (first 100 ns);
+                               # 3000 recorded - 1000 = 2000 kept, as CALVADOS

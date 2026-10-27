@@ -33,8 +33,8 @@ def main():
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--name", default="hpsss")
     ap.add_argument("--discard", type=int, default=0,
-                    help="additional frames to discard here (production burn-in is "
-                         "already excluded by the run; usually 0)")
+                    help="discard this many leading frames before backmapping "
+                         "(discard_first_nframes), matching the CALVADOS flow")
     a = ap.parse_args()
     import mdtraj as md
 

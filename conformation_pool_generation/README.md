@@ -15,9 +15,7 @@ Outputs: `runs/<system>/<run_id>/conformation_pool/`
 
 All three generators run through the module orchestrator `run_module.sh`. The
 two coarse-grained generators (CALVADOS, HPS-SS) are selected by the `cgmd` key
-in the run file and share the cg2all backmapping step. HPS-SS uses HOOMD-blue
-(v2); its engine lives in the `hps_ss/` subdirectory and is driven by the
-orchestrator like CALVADOS.
+in the run file and share the cg2all backmapping step. HPS-SS uses HOOMD-blue (v2).
 
 ## Install
 
@@ -70,7 +68,7 @@ Choose the coarse-grained generator with the `cgmd` key in the run file:
 - `config/colabfold.yaml` -- MSA depths, sampling
 - `config/calvados.yaml`  -- CALVADOS2 CG parameters, discard
 - `config/hpsss.yaml`     -- HPS-SS CG parameters (temperature, length, frames,
-  burn-in); see `hps_ss/README.md` for details
+  steps to discard)
 
 ## References
 ColabFold (Mirdita et al. 2022) / AlphaFold2 (Jumper et al. 2021); CALVADOS2

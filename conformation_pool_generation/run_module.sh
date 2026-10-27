@@ -148,8 +148,10 @@ open('$seqfile','w').write(seq+'\n')
       --config "$HPSSS_YAML" --sequence "$seqfile" --out-dir "$work"
 
   echo "--- [cg2all] backmap CG -> all-atom ---"
+  local DISCARD; DISCARD="$(micromamba run -p "$CALV_ENV" python -c "import yaml;print(int(yaml.safe_load(open('$HPSSS_YAML')).get('discard_first_nframes',0)))")"
   micromamba run -p "$CG2ALL_ENV" python "$HPSSS_SRC/backmap_hpsss.py" \
-      --sequence "$seqfile" --dcd "$work/Production_dump.dcd" --out-dir "$work" --name hpsss
+      --sequence "$seqfile" --dcd "$work/Production_dump.dcd" --out-dir "$work" --name hpsss \
+      --discard "$DISCARD"
   micromamba run -p "$CG2ALL_ENV" convert_cg2all \
       -p "$work/hpsss_fixed_cg.pdb" -d "$work/hpsss_cg.dcd" \
       -o "$work/traj_AA.dcd" -opdb "$work/top_AA.pdb" \

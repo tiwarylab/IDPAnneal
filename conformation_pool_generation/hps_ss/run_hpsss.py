@@ -43,7 +43,6 @@ def main():
     fire_steps = int(cfg.get("fire_steps", 0))       # optional FIRE min before equil
     equil_steps = int(cfg.get("equil_steps", 100000))
     prod_steps = int(cfg.get("production_steps", 30000000))
-    discard_steps = int(cfg.get("discard_steps", 0))   # burn-in steps not recorded
     seed = int(cfg.get("seed", 12341))
     box_pad = float(cfg.get("box_pad", 50.0))
     epsilon = float(cfg.get("pair_epsilon", 0.2))
@@ -54,7 +53,6 @@ def main():
     dump_period = int(cfg.get("dump_period", 10000))
     restart_period = int(cfg.get("restart_period", 10000))
     e_alpha = float(cfg.get("angle_e_alpha", 4.3))
-    limit_hours = float(cfg.get("limit_hours", 48))
 
     import hoomd
     import hoomd.md
@@ -150,17 +148,11 @@ def main():
                    group=hoomd.group.all(), truncate=True, phase=restart_period * 50,
                    dynamic=['property', 'momentum'])
 
-    # Optional burn-in: run the first discard_steps WITHOUT recording frames, then
-    # enable the trajectory dump for the remaining window. With discard_steps=0 the
-    # whole production is recorded (original behaviour).
-    if discard_steps > 0:
-        hoomd.run(discard_steps)        # burn-in (logged, but no trajectory frames)
     hoomd.dump.dcd(root + "_dump.dcd", period=dump_period,
                    group=hoomd.group.all(), overwrite=True)
-    hoomd.run_upto(prod_steps, limit_hours=limit_hours)
-    kept = (prod_steps - discard_steps) // dump_period
+    hoomd.run_upto(prod_steps)
     print(f"[hpsss] done -> {out_dir} "
-          f"(Production_dump.dcd: ~{kept} frames after {discard_steps}-step burn-in)")
+          f"(Production_dump.dcd: ~{prod_steps // dump_period} frames)")
 
 
 if __name__ == "__main__":
