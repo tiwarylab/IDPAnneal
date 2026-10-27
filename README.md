@@ -1,17 +1,34 @@
 # IDPAnneal
 
-A modular framework for generating and validating conformational ensembles of
-intrinsically disordered proteins (IDPs) across different environmental
-conditions. Starting from a sequence, IDPAnneal builds a diverse conformational
-pool, runs all-atom molecular dynamics across a range of conditions, learns a
-low-dimensional thermodynamic model of the protein's conformational landscape,
-and uses that model to generate new ensembles at conditions not simulated
-directly — backmapped to physically realistic structures.
+IDPAnneal is an end-to-end framework for predicting temperature-dependent,
+state-resolved ensembles of intrinsically disordered proteins (IDPs). The
+workflow has five stages:
 
-The current pipeline conditions on temperature. The underlying generative model
-(exponentially tilted Thermodynamic Maps) also supports pressure and chemical
-potential, and combinations of these, so the framework extends naturally to
-other environmental variables.
+1. **Pool generation** — a suite of physics- and AI-based methods (CALVADOS2,
+   HPS-SS, AF2-rMSA) generates a broad pool of candidate structures that,
+   regardless of individual physical fidelity, collectively span the rugged IDP
+   energy landscape. New methods can be added to the suite.
+2. **Clustering** — the structures are clustered into a compact set of
+   representative conformations.
+3. **Multi-temperature MD** — each representative seeds short all-atom MD
+   simulations at several temperatures, broadening access to poorly sampled
+   basins and providing the thermodynamic contrast needed to learn
+   temperature-dependent state populations.
+4. **Learning thermodynamics** — features from these simulations train SPIB,
+   which identifies the metastable states and the slow degrees of freedom; the
+   generative model (Thermodynamic Maps, TM) is then trained in this
+   low-dimensional latent space rather than in high-dimensional coordinates,
+   for efficiency.
+5. **Generation + backmapping** — the trained TM model generates samples at
+   arbitrary temperatures, which are backmapped to fully atomistic structures,
+   yielding thermodynamically weighted, state-resolved ensembles at
+   out-of-distribution temperatures and enhancing sampling at the training
+   temperatures.
+
+The underlying TM model (exponentially tilted Thermodynamic Maps) also supports
+pressure and chemical potential, so the framework extends to other environmental
+variables; any suitable latent-to-structure reconstruction method can be used
+for backmapping.
 
 ## Pipeline
 
