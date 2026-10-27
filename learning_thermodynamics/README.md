@@ -52,7 +52,7 @@ GPU (batch scripts are provided in each stage for scheduler submission).
 ## Configuration
 
 Each stage has its own config: `config/amino.yaml`, `config/spib.yaml`, and
-`tm/config/tm.yaml`. See the stage READMEs and the top-level `CONFIG.md` for all
+`config/tm.yaml`. See the stage READMEs and the top-level `CONFIG.md` for all
 keys.
 
 AMINO, SPIB, and ThermoMaps are established methods from the Tiwary group,

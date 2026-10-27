@@ -188,7 +188,7 @@ AMINO order parameters.
 | `UpdateLabel` | Let SPIB refine state labels during training (core of the method). |
 | `SaveTrajResults` | Write the per-trajectory representations/labels/populations (consumed by TM and the analysis). |
 
-### TM — `learning_thermodynamics/tm/config/tm.yaml`
+### TM — `learning_thermodynamics/config/tm.yaml`
 
 Trains a temperature-conditioned diffusion model over the SPIB latent space, so
 new samples can be generated at any temperature.

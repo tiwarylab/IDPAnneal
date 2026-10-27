@@ -178,18 +178,6 @@ complete reference; the keys most often tuned per system are:
 - **ThermoMaps** — training epochs and the temperature-conditioning range
 - **Generation** — which temperatures to generate at and how many samples
 
-## Design principles
-
-- **Modular.** Each stage is independent, with its own environment, config, and
-  orchestrator. Stages communicate only through files in the shared run tree.
-- **Explicit contracts.** Each stage reads the previous stage's output through a
-  documented interface (for example, a manifest file carries the mapping from
-  each trajectory to its temperature between the SPIB and ThermoMaps stages),
-  rather than re-deriving information.
-- **Config-driven.** All parameters live in YAML; scripts contain no
-  system-specific values.
-- **Reproducible defaults.** Where a choice affects correctness, the default is
-  the safe one.
 
 ## References
 
