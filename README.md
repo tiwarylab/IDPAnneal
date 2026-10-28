@@ -101,18 +101,11 @@ IDPAnneal/
 - Linux with an NVIDIA GPU (CUDA). The GPU stages (MD production, model
   training, generation) require it; the CPU stages (featurization, clustering,
   analysis) do not.
-- [micromamba](https://mamba.readthedocs.io/) (recommended) or conda, for
-  building the per-module environments. micromamba is the tested package manager;
-  if you have only conda, point `MAMBA_BIN` at your `conda` binary (the scripts
-  use the shared `create -p` / `run -p` / `install -p` interface, which both
-  provide). If you have neither, install micromamba first — a single
-  self-contained binary, no root needed. Extract it to a location of your choice
-  (on HPC, use project/scratch space rather than a quota-limited home):
-  ```bash
-  mkdir -p <prefix>/bin
-  curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C <prefix> bin/micromamba
-  # then set MAMBA_BIN=<prefix>/bin/micromamba in shared/paths.sh
-  ```
+- [micromamba](https://mamba.readthedocs.io/) (recommended, and what the install
+  was tested with) or conda, for building the per-module environments. If you have
+  only conda, point `MAMBA_BIN` at your `conda` binary — the scripts use the shared
+  `create -p` / `run -p` / `install -p` interface both provide. If you have
+  neither, Installation step 0 below shows how to install micromamba.
 - A SLURM scheduler is assumed by the provided batch scripts, but every stage
   can also be run directly (the batch scripts simply call the same orchestrators).
 
@@ -123,12 +116,25 @@ for your partitions and account.
 ## Installation
 
 ```bash
+# 0. if you do not already have micromamba (or conda), install micromamba --
+#    a single self-contained binary, no root needed. Two ways:
+#
+#    (a) manual extract to a location you choose (recommended on HPC: use
+#        project/scratch space, not a quota-limited home):
+mkdir -p <prefix>/bin
+curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C <prefix> bin/micromamba
+<prefix>/bin/micromamba --version
+#
+#    (b) the official installer (interactive; prompts for location + shell init):
+#        "${SHELL}" <(curl -L micro.mamba.pm/install.sh)
+
 git clone <repository-url> IDPAnneal
 cd IDPAnneal
 
 # 1. set your cluster's locations
 cd shared && cp paths.sh.template paths.sh && vim paths.sh   # vim, or nano / your editor
-#    set RUNS (large shared storage) and MAMBA_ROOT_PREFIX / MAMBA_BIN
+#    set RUNS (large storage), and MAMBA_BIN=<prefix>/bin/micromamba
+#    (if you already have conda, point MAMBA_BIN at your conda binary instead)
 cd ..
 
 # 2. build each module's environment (once per module)
