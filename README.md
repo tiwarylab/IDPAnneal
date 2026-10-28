@@ -137,12 +137,22 @@ cd shared && cp paths.sh.template paths.sh && vim paths.sh   # vim, or nano / yo
 #    (if you already have conda, point MAMBA_BIN at your conda binary instead)
 cd ..
 
-# 2. build each module's environment (once per module)
-cd conformation_pool_generation && ./install.sh && cd ..
-cd clustering                   && ./install.sh && cd ..
-cd multitemp_aamd               && ./install.sh && cd ..
-cd learning_thermodynamics      && ./install.sh && cd ..   # builds the shared idp-env
-#    module 5 reuses the learning_thermodynamics environment
+# 2. build each module's environment (once per module). The lighter modules
+#    first, then conformation_pool_generation last (its ColabFold step needs a
+#    container runtime and is the slowest).
+cd clustering              && ./install.sh && cd ..
+cd multitemp_aamd          && ./install.sh && cd ..
+cd learning_thermodynamics && ./install.sh && cd ..   # builds the shared idp-env
+#    (module 5, generation_and_backmapping, reuses this idp-env)
+
+# 3. conformation_pool_generation -- two separate installers:
+cd conformation_pool_generation
+./install_cg.sh                                       # CALVADOS + cg2all + HPS-SS (no container needed)
+module load apptainer 2>/dev/null                     # ColabFold needs a container runtime
+./install_colabfold.sh                                # ColabFold (container + AF2 weights)
+cd ..
+#    ./install.sh in this module runs both; run them separately to skip ColabFold
+#    on clusters without a container runtime.
 ```
 
 Each `install.sh` builds a self-contained environment under that module's
