@@ -25,8 +25,12 @@ else
     echo "building idp-env (SPLIT_BUILD: light packages, then pytorch separately)"
     "$MM" create -y -p "$ENV" --override-channels -c conda-forge \
       python=3.11 numpy scipy mdtraj scikit-learn matplotlib pyyaml tqdm einops
+    # Force the CUDA build from the pytorch channel. Without the channel-qualified
+    # spec + build-string match, the solver can pick conda-forge's cpu_generic
+    # pytorch (which leaves torch.cuda unavailable). pytorch::pytorch pins the
+    # channel; the pytorch-cuda metapackage selects the matching CUDA build.
     "$MM" install -y -p "$ENV" --override-channels -c pytorch -c nvidia -c conda-forge \
-      pytorch pytorch-cuda=12.1
+      "pytorch::pytorch" "pytorch::pytorch-cuda=12.1"
   else
     echo "building idp-env (mdtraj + pytorch-cuda + einops; combined solve)"
     "$MM" create -y -p "$ENV" --override-channels \
