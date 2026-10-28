@@ -16,18 +16,27 @@ mkdir -p "$MODULE/tools"
 if [ -d "$ENV" ]; then
   echo "idp-env exists -> skip (delete tools/idp-env to rebuild)"
 else
-  echo "building idp-env (mdtraj + pytorch-cuda + einops; combined solve)"
-  # --override-channels +: use ONLY the channels named here (never the fresh-micromamba
-  # default (repo.anaconda.com), which otherwise stalls the solve. MAMBA_EXTRACT_THREADS
-  # keeps peak memory low so memory-capped login nodes do not kill the build.
-  MAMBA_EXTRACT_THREADS="${MAMBA_EXTRACT_THREADS:-2}" \
-  "$MM" create -y -p "$ENV" --override-channels \
-    -c pytorch -c nvidia -c conda-forge \
-    python=3.11 \
-    pytorch pytorch-cuda=12.1 einops \
-    numpy scipy mdtraj scikit-learn matplotlib pyyaml tqdm \
-  || { echo "ERROR: env build failed. On a memory-capped login node, retry with"; \
-       echo "  MAMBA_EXTRACT_THREADS=1 ./install.sh   (or build on a compute node)."; exit 1; }
+  # --override-channels: use ONLY the channels named here (never the fresh-micromamba
+  # default, repo.anaconda.com, which can stall the solve).
+  if [ "${SPLIT_BUILD:-0}" = "1" ]; then
+    # Two-transaction build for memory-capped login nodes: the light packages
+    # first, then pytorch/cuda separately, so the peak linking memory stays lower
+    # and the login node does not kill the build.
+    echo "building idp-env (SPLIT_BUILD: light packages, then pytorch separately)"
+    "$MM" create -y -p "$ENV" --override-channels -c conda-forge \
+      python=3.11 numpy scipy mdtraj scikit-learn matplotlib pyyaml tqdm einops
+    "$MM" install -y -p "$ENV" --override-channels -c pytorch -c nvidia -c conda-forge \
+      pytorch pytorch-cuda=12.1
+  else
+    echo "building idp-env (mdtraj + pytorch-cuda + einops; combined solve)"
+    "$MM" create -y -p "$ENV" --override-channels \
+      -c pytorch -c nvidia -c conda-forge \
+      python=3.11 \
+      pytorch pytorch-cuda=12.1 einops \
+      numpy scipy mdtraj scikit-learn matplotlib pyyaml tqdm \
+    || { echo "ERROR: env build failed. On a memory-capped login node, retry with"; \
+         echo "  SPLIT_BUILD=1 ./install.sh   (builds in two smaller transactions)."; exit 1; }
+  fi
 fi
 
 # verify every stage's imports in the one env

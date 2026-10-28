@@ -148,8 +148,11 @@ share a single environment (`idp-env`).
   conda-forge); the SLURM jobs that follow run on compute/GPU nodes and need no
   internet.
 - On login nodes with tight memory limits, the large GPU env build can be killed
-  mid-link. If that happens, retry with `MAMBA_EXTRACT_THREADS=1 ./install.sh`,
-  or build on a compute/interactive node with more memory.
+  mid-link. If that happens, retry with `SPLIT_BUILD=1 ./install.sh`, which builds
+  it in two smaller transactions (light packages, then PyTorch), or build on a
+  compute/interactive node with more memory.
+- The ColabFold generator (module 1) needs an Apptainer/Singularity container
+  runtime on PATH (on module-based clusters, `module load apptainer`).
 
 ## Running the pipeline
 
