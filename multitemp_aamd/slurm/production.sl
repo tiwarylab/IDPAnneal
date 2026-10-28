@@ -13,10 +13,7 @@
 # OpenMM equilibration + production for ONE center at ONE temperature.
 # Reads system.{gro,top} from the parent rep_<i>/ dir. TEMP/PROD/EQUIL filled by setup.sh.
 set -uo pipefail
-export MAMBA_ROOT_PREFIX=/beacon-projects/intrepid/conda_envs/micromamba
-export PATH="$MAMBA_ROOT_PREFIX/bin:$PATH"
-eval "$($MAMBA_ROOT_PREFIX/bin/micromamba shell hook -s bash)"
-micromamba activate __OMMENV__
+MM=__MM__; OMMENV=__OMMENV__          # filled by setup.sh from shared/paths.sh
 export PYTHONUNBUFFERED=1
 export PYTHONWARNINGS=ignore
 cd "${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
@@ -36,7 +33,7 @@ ln -sf "$REPDIR/system.top" ./system.top
 # 1) equilibration: run it unless state0.chk already exists from a prior equil
 if [ ! -f state0.chk ]; then
     echo "=== equilibration ${EQUIL} ns at ${TEMP} K ==="
-    python __OMMDIR__/run_equilibrate.py -f system -t "$EQUIL" -temp "$TEMP"
+    "$MM" run -p "$OMMENV" python __OMMDIR__/run_equilibrate.py -f system -t "$EQUIL" -temp "$TEMP"
 fi
 # seed the production restart file from the equilibration end state if not present.
 # (done unconditionally so production always has state_latest.chk, even when
@@ -52,7 +49,7 @@ MAX_RETRIES=10; attempt=0; NAN="Particle coordinate is NaN"
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="attempt_${attempt}.err"
     echo "=== production attempt $attempt/$MAX_RETRIES: $(date) ==="
-    python __OMMDIR__/run_production.py -f system -t "$PROD" -temp "$TEMP" \
+    "$MM" run -p "$OMMENV" python __OMMDIR__/run_production.py -f system -t "$PROD" -temp "$TEMP" \
         -restart_type checkpoint 2> >(tee "$err" >&2)
     code=$?
     [ -f simulation.finished ] && { echo "finished on attempt $attempt"; break; }

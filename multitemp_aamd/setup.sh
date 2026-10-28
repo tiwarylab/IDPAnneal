@@ -72,9 +72,9 @@ for cc in "${CENTERS[@]}"; do
     ln -sf "$MODULE/forcefields/${FF}.ff" "$td/${FF}.ff"
     # production SLURM with temp + prod length filled in
     OMMENV="$MODULE/tools/omm-env"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" \
         "$MODULE/slurm/production.sl" > "$td/production.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" \
         "$MODULE/slurm/restart.sl" > "$td/restart.sl"
   done
 done

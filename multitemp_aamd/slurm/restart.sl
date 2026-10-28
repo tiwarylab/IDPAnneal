@@ -11,10 +11,7 @@
 #SBATCH --mail-type=ALL
 # Resume production from state_latest.chk (NaN auto-restart). TEMP/PROD filled by setup.sh.
 set -uo pipefail
-export MAMBA_ROOT_PREFIX=/beacon-projects/intrepid/conda_envs/micromamba
-export PATH="$MAMBA_ROOT_PREFIX/bin:$PATH"
-eval "$($MAMBA_ROOT_PREFIX/bin/micromamba shell hook -s bash)"
-micromamba activate __OMMENV__
+MM=__MM__; OMMENV=__OMMENV__          # filled by setup.sh from shared/paths.sh
 export PYTHONUNBUFFERED=1
 export PYTHONWARNINGS=ignore
 cd "${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
@@ -30,7 +27,7 @@ MAX_RETRIES=10; attempt=0; NAN="Particle coordinate is NaN"
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="attempt_${attempt}.err"
     echo "=== restart attempt $attempt/$MAX_RETRIES: $(date) ==="
-    python __OMMDIR__/run_production.py -f system -t "$PROD" -temp "$TEMP" -restart_type checkpoint 2> >(tee "$err" >&2)
+    "$MM" run -p "$OMMENV" python __OMMDIR__/run_production.py -f system -t "$PROD" -temp "$TEMP" -restart_type checkpoint 2> >(tee "$err" >&2)
     code=$?
     [ -f simulation.finished ] && break
     if grep -q "$NAN" "$err"; then sleep 10; continue; else exit $code; fi

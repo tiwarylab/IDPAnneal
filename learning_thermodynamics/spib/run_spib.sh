@@ -44,7 +44,7 @@ echo "=== SPIB: $NAME / $RUN_ID ==="
 [ "$PREP_ONLY" = "1" ] && { echo "prep-only: config.ini + labels ready in $OUT"; exit 0; }
 
 # 2) fill the SLURM placeholders + submit from the output dir
-sed -e "s|__SPIB_ENV__|$SENV|g" -e "s|__SPIB_SRC__|$SPIB_SRC|g" \
+sed -e "s|__SPIB_ENV__|$SENV|g" -e "s|__SPIB_SRC__|$SPIB_SRC|g" -e "s|__MM__|$MM|g" \
     "$MODULE/spib/spib.sl" > "$OUT/spib.sl"
 ( cd "$OUT" && sbatch spib.sl )
 echo "=== SPIB submitted; results -> $OUT/SPIB_* ==="

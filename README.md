@@ -101,8 +101,13 @@ IDPAnneal/
 - Linux with an NVIDIA GPU (CUDA). The GPU stages (MD production, model
   training, generation) require it; the CPU stages (featurization, clustering,
   analysis) do not.
-- [micromamba](https://mamba.readthedocs.io/) or conda, for building the
-  per-module environments.
+- [micromamba](https://mamba.readthedocs.io/) (recommended) or conda, for
+  building the per-module environments. micromamba is the tested package manager;
+  if you have only conda, point `MAMBA_BIN` at your `conda` binary (the scripts
+  use the shared `create -p` / `run -p` / `install -p` interface, which both
+  provide). If you have neither, install micromamba first — it is a single
+  self-contained binary and needs no root:
+  `"${SHELL}" <(curl -L micro.mamba.pm/install.sh)`.
 - A SLURM scheduler is assumed by the provided batch scripts, but every stage
   can also be run directly (the batch scripts simply call the same orchestrators).
 

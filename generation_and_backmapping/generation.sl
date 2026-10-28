@@ -11,13 +11,14 @@
 # TM generation + backmapping. Sampling uses the GPU; reference build + backmap
 # are CPU but run here too for a single-job pipeline. Pass run.yaml as $1.
 set -uo pipefail
-export MAMBA_ROOT_PREFIX=/beacon-projects/intrepid/conda_envs/micromamba
-export PATH="$MAMBA_ROOT_PREFIX/bin:$PATH"
-eval "$($MAMBA_ROOT_PREFIX/bin/micromamba shell hook -s bash)"
 export PYTHONUNBUFFERED=1
+# locate this module's run script relative to the submitted template copy, or via
+# IDPANNEAL_ROOT if exported; run_generation.sh sources shared/paths.sh.
+GEN_DIR="${IDPANNEAL_ROOT:+$IDPANNEAL_ROOT/generation_and_backmapping}"
+GEN_DIR="${GEN_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
 RUNFILE="${1:?pass run.yaml}"
 shift
-/beacon-projects/intrepid/IDPAnneal_v1/generation_and_backmapping/run_generation.sh "$RUNFILE" "$@"
+bash "$GEN_DIR/run_generation.sh" "$RUNFILE" "$@"
 echo "=== generation.sl done ==="

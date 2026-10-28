@@ -11,12 +11,13 @@
 # ThermoMaps training on the SPIB IB-space representations. Submit with the run
 # file path as $1 (passed through to run_tm.sh).
 set -uo pipefail
-export MAMBA_ROOT_PREFIX=/beacon-projects/intrepid/conda_envs/micromamba
-export PATH="$MAMBA_ROOT_PREFIX/bin:$PATH"
-eval "$($MAMBA_ROOT_PREFIX/bin/micromamba shell hook -s bash)"
 export PYTHONUNBUFFERED=1
+# locate this stage's run script relative to the submitted template copy, or via
+# IDPANNEAL_ROOT if the submitter exported it; run_tm.sh sources shared/paths.sh.
+TM_DIR="${IDPANNEAL_ROOT:+$IDPANNEAL_ROOT/learning_thermodynamics/tm}"
+TM_DIR="${TM_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
 RUNFILE="${1:?pass the run.yaml path}"
-/beacon-projects/intrepid/IDPAnneal_v1/learning_thermodynamics/tm/run_tm.sh "$RUNFILE"
+bash "$TM_DIR/run_tm.sh" "$RUNFILE"
 echo "=== tm.sl done ==="
