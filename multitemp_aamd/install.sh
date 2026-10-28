@@ -19,12 +19,12 @@ OMM_CUDA="${OPENMM_CUDA_VERSION:-12.8}"
 # 1) GROMACS env (CPU)
 if [ -d "$GMX_ENV" ]; then echo "[1/2] gmx-env exists -> skip";
 else echo "[1/2] gmx-env (GROMACS CPU)";
-  "$MM" create -y -p "$GMX_ENV" -c conda-forge gromacs python=3.11 pyyaml; fi
+  "$MM" create -y -p "$GMX_ENV" --override-channels -c conda-forge gromacs python=3.11 pyyaml; fi
 
 # 2) OpenMM env (CUDA)
 if [ -d "$OMM_ENV" ]; then echo "[2/2] omm-env exists -> skip";
 else echo "[2/2] omm-env (OpenMM CUDA + ParmEd + MDTraj + NetCDF4)";
-  "$MM" create -y -p "$OMM_ENV" -c conda-forge \
+  "$MM" create -y -p "$OMM_ENV" --override-channels -c conda-forge \
     python=3.11 openmm cuda-version="$OMM_CUDA" parmed mdtraj netcdf4 numpy pyyaml; fi
 
 echo "--- verify ---"

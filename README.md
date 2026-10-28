@@ -138,6 +138,18 @@ Each `install.sh` builds a self-contained environment under that module's
 `tools/` directory, so modules do not interfere with each other. Modules 4 and 5
 share a single environment (`idp-env`).
 
+**Install-time notes (HPC):**
+- The `install.sh` scripts build environments from conda-forge (and pytorch/nvidia
+  for the GPU env), using `--override-channels` so a freshly installed micromamba
+  does not fall back to the Anaconda default channel (which can stall the solve).
+- Environment builds need internet. On clusters where compute nodes have no
+  outbound access, run `install.sh` on a login node (or a node that can reach
+  conda-forge); the SLURM jobs that follow run on compute/GPU nodes and need no
+  internet.
+- On login nodes with tight memory limits, the large GPU env build can be killed
+  mid-link. If that happens, retry with `MAMBA_EXTRACT_THREADS=1 ./install.sh`,
+  or build on a compute/interactive node with more memory.
+
 ## Running the pipeline
 
 Each module is run through its orchestrator with a run file. In outline:

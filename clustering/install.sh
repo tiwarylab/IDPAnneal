@@ -11,7 +11,7 @@ ENV="$MODULE/tools/env"
 mkdir -p "$MODULE/tools"
 if [ -d "$ENV" ]; then echo "clustering env exists -> skip";
 else echo "creating clustering env";
-  "$MM" create -y -p "$ENV" -c conda-forge \
+  "$MM" create -y -p "$ENV" --override-channels -c conda-forge \
     python=3.11 mdtraj scikit-learn scipy numpy pandas matplotlib natsort pyyaml;
 fi
 "$MM" run -p "$ENV" python -c "import mdtraj, sklearn, scipy, yaml; print('clustering env OK')"

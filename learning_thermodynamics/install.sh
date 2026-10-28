@@ -17,10 +17,17 @@ if [ -d "$ENV" ]; then
   echo "idp-env exists -> skip (delete tools/idp-env to rebuild)"
 else
   echo "building idp-env (mdtraj + pytorch-cuda + einops; combined solve)"
-  "$MM" create -y -p "$ENV" -c pytorch -c nvidia -c conda-forge \
+  # --override-channels: use ONLY the channels named here, never the fresh-micromamba
+  # default (repo.anaconda.com), which otherwise stalls the solve. MAMBA_EXTRACT_THREADS
+  # keeps peak memory low so memory-capped login nodes do not kill the build.
+  MAMBA_EXTRACT_THREADS="${MAMBA_EXTRACT_THREADS:-2}" \
+  "$MM" create -y -p "$ENV" --override-channels \
+    -c pytorch -c nvidia -c conda-forge \
     python=3.11 \
     pytorch pytorch-cuda=12.1 einops \
-    numpy scipy mdtraj scikit-learn matplotlib pyyaml tqdm
+    numpy scipy mdtraj scikit-learn matplotlib pyyaml tqdm \
+  || { echo "ERROR: env build failed. On a memory-capped login node, retry with"; \
+       echo "  MAMBA_EXTRACT_THREADS=1 ./install.sh   (or build on a compute node)."; exit 1; }
 fi
 
 # verify every stage's imports in the one env

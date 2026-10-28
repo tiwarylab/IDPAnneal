@@ -40,14 +40,14 @@ else echo "[2/5] AF2 weights"; apptainer run --nv -B "$CFCACHE":/cache "$SIF" py
 
 # 3. CALVADOS env
 if [ -d "$CALV_ENV" ]; then echo "[3/6] calvados env -> skip";
-else echo "[3/6] calvados env"; "$MM" create -y -p "$CALV_ENV" -c conda-forge \
+else echo "[3/6] calvados env"; "$MM" create -y -p "$CALV_ENV" --override-channels -c conda-forge \
     python=3.13 openmm=8.4 cuda-version=$OMM_CUDA mdanalysis=2.9 mdtraj=1.11 numpy pandas scipy pdbfixer;
   [ -d "$CALVADOS_REPO" ] || git clone https://github.com/KULL-Centre/CALVADOS.git "$CALVADOS_REPO";
   "$MM" run -p "$CALV_ENV" pip install "$CALVADOS_REPO"; fi
 
 # 4. cg2all env (pinned)
 if [ -d "$CG2ALL_ENV" ]; then echo "[4/6] cg2all env -> skip";
-else echo "[4/6] cg2all env"; "$MM" create -y -p "$CG2ALL_ENV" -c conda-forge python=3.10 pip;
+else echo "[4/6] cg2all env"; "$MM" create -y -p "$CG2ALL_ENV" --override-channels -c conda-forge python=3.10 pip;
   "$MM" run -p "$CG2ALL_ENV" pip install torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu;
   "$MM" run -p "$CG2ALL_ENV" pip install dgl==1.1.3 -f https://data.dgl.ai/wheels/torch-2.1/repo.html;
   "$MM" run -p "$CG2ALL_ENV" pip install torchdata==0.7.1 "numpy<2" e3nn==0.5.1;
@@ -61,7 +61,7 @@ else echo "[5/6] cg2all checkpoint"; curl -L -o "$CKPT_DIR/CalphaBasedModel.ckpt
 
 # 6. HPS-SS env (HOOMD-blue v2 + gsd 2.x; the generator uses the v2 API)
 if [ -d "$HPSSS_ENV" ]; then echo "[6/6] hpsss env -> skip";
-else echo "[6/6] hpsss env (HOOMD v2)"; "$MM" create -y -p "$HPSSS_ENV" -c conda-forge \
+else echo "[6/6] hpsss env (HOOMD v2)"; "$MM" create -y -p "$HPSSS_ENV" --override-channels -c conda-forge \
   python=3.9 "hoomd=2.9.*" "gsd=2.*" numpy pyyaml; fi
 
 echo "--- verify ---"
