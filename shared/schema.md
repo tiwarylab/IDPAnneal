@@ -19,15 +19,53 @@ runs/<system>/<run_id>/<module>/
     - `learning_thermodynamics/`  (module 4)
     - `generation_and_backmapping/` (module 5)
 
-## Module 1 output contract (what later modules consume)
+## Per-module output contracts (what each stage produces and the next consumes)
 
+Each stage reads the previous stage's output from the shared tree and writes its
+own. The key deliverables:
+
+**Module 1 — conformation_pool/** (the all-atom conformational pool)
 ```
-runs/<system>/<run_id>/conformation_pool/
-  AF2_rMSA/<depth>/AF2sample.dcd + AF2sample_top.pdb     (per MSA depth, e.g. 8_16/)
-  calvados/traj_AA.dcd          + top_AA.pdb
+conformation_pool/
+  AF2_rMSA/<depth>/AF2sample.dcd + AF2sample_top.pdb   (per MSA depth, e.g. 8_16/)
+  calvados/traj_AA.dcd           + top_AA.pdb
+  hps_ss/traj_AA.dcd             + top_AA.pdb
+```
+All generators produce all-atom `traj_AA.dcd` + topology. With `STANDARDIZE=1`
+they share one amber14 all-atom topology.
+
+**Module 2 — clustering/** (representative initial structures)
+```
+clustering/
+  selected_structures/cc_*.pdb        (cluster-center structures that seed module 3)
+  (CV selection + clustering diagnostics)
 ```
 
-(With `STANDARDIZE=1`, both branches share one amber14 all-atom topology.)
+**Module 3 — multitemp_aamd/** (multi-temperature all-atom MD)
+```
+multitemp_aamd/
+  rep_<i>/T_<temp>/traj*.nc           (production segments; traj0 = equilibration)
+  rep_<i>/T_<temp>/traj_joined.nc     (continuous trajectory, after join_trajectories.sh)
+  rep_<i>/system.gro, system.top      (per-center topology)
+```
+Restarts write successive traj<N>.nc; `join_trajectories.sh` stitches them into
+`traj_joined.nc`, which the learning stage reads (falling back to raw traj*.nc).
+
+**Module 4 — learning_thermodynamics/** (order parameters, states, generative model)
+```
+learning_thermodynamics/
+  amino/   selected order parameters + colvar_<i>_<T>.npy + scaling
+  spib/    reaction coordinate, metastable states, tm_manifest.json, SPIB/
+  tm/      models/ + outputs/training/run_metadata.pt   (the module-4 -> 5 contract)
+```
+
+**Module 5 — generation_and_backmapping/** (generated + backmapped ensembles)
+```
+generation_and_backmapping/
+  training.pkl                        (MD reference: observables + RC values)
+  idpanneal_<seed>.pkl                (generated, backmapped ensemble per temperature)
+  samples_seed<seed>/                 (generated latent samples)
+```
 
 ## Collision policy
 
