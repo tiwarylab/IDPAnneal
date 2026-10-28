@@ -105,9 +105,14 @@ IDPAnneal/
   building the per-module environments. micromamba is the tested package manager;
   if you have only conda, point `MAMBA_BIN` at your `conda` binary (the scripts
   use the shared `create -p` / `run -p` / `install -p` interface, which both
-  provide). If you have neither, install micromamba first — it is a single
-  self-contained binary and needs no root:
-  `"${SHELL}" <(curl -L micro.mamba.pm/install.sh)`.
+  provide). If you have neither, install micromamba first — a single
+  self-contained binary, no root needed. Extract it to a location of your choice
+  (on HPC, use project/scratch space rather than a quota-limited home):
+  ```bash
+  mkdir -p <prefix>/bin
+  curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C <prefix> bin/micromamba
+  # then set MAMBA_BIN=<prefix>/bin/micromamba in shared/paths.sh
+  ```
 - A SLURM scheduler is assumed by the provided batch scripts, but every stage
   can also be run directly (the batch scripts simply call the same orchestrators).
 

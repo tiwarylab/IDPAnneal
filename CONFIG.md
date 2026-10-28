@@ -32,6 +32,7 @@ cd shared && cp paths.sh.template paths.sh && vim paths.sh   # vim, or nano / yo
 | `IDPANNEAL_ROOT` | The framework directory. Auto-detected; usually leave as-is. |
 | `RUNS` | Where per-system outputs are written: `runs/<system>/<run_id>/<module>/`. Point this at large, fast, shared storage on your cluster. |
 | `MAMBA_ROOT_PREFIX`, `MAMBA_BIN` | Your micromamba (or conda) root prefix and binary. Environments are built under each module's `tools/`. |
+| `TMPDIR` | Temp dir for env builds (defaults to `$RUNS/tmp`). Point at large/fast storage; a small node-local `/tmp` can overflow during large conda/pip extraction. |
 | `COLABFOLD_TAG`, `OPENMM_CUDA_VERSION` | Optional CUDA overrides for the module-1 install (leave empty to auto-detect). Set the OpenMM CUDA version at or below your driver's CUDA version. |
 
 ---

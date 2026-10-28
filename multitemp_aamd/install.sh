@@ -10,6 +10,7 @@ FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 source "$FRAMEWORK/shared/paths.sh"
 : "${MAMBA_BIN:?set MAMBA_BIN in shared/paths.sh}"
 MM="$MAMBA_BIN"
+[ -n "${TMPDIR:-}" ] && mkdir -p "$TMPDIR" 2>/dev/null || true
 GMX_ENV="$MODULE/tools/gmx-env"
 OMM_ENV="$MODULE/tools/omm-env"
 mkdir -p "$MODULE/tools"
