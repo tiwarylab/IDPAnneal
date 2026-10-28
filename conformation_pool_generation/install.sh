@@ -30,13 +30,13 @@ OMM_CUDA="${OPENMM_CUDA_VERSION:-12.8}"
 echo "colabfold tag: $TAG   openmm cuda: $OMM_CUDA"
 
 # 1. ColabFold image (ghcr may be throttled; pre-seed the .sif to skip the pull)
-if [ -f "$SIF" ]; then echo "[1/5] .sif exists -> skip";
-else echo "[1/5] pulling ColabFold image (if ghcr is throttled, copy a .sif to $SIF and re-run)";
+if [ -f "$SIF" ]; then echo "[1/6] .sif exists -> skip";
+else echo "[1/6] pulling ColabFold image (if ghcr is throttled, copy a .sif to $SIF and re-run)";
   apptainer pull "$SIF" "docker://ghcr.io/sokrypton/colabfold:$TAG"; fi
 
 # 2. AF2 weights
-if ls "$CFCACHE"/colabfold/params/*.npz >/dev/null 2>&1; then echo "[2/5] weights -> skip";
-else echo "[2/5] AF2 weights"; apptainer run --nv -B "$CFCACHE":/cache "$SIF" python -m colabfold.download; fi
+if ls "$CFCACHE"/colabfold/params/*.npz >/dev/null 2>&1; then echo "[2/6] weights -> skip";
+else echo "[2/6] AF2 weights"; apptainer run --nv -B "$CFCACHE":/cache "$SIF" python -m colabfold.download; fi
 
 # 3. CALVADOS env
 if [ -d "$CALV_ENV" ]; then echo "[3/6] calvados env -> skip";
