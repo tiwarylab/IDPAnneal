@@ -122,7 +122,7 @@ git clone <repository-url> IDPAnneal
 cd IDPAnneal
 
 # 1. set your cluster's locations
-cd shared && cp paths.sh.template paths.sh && $EDITOR paths.sh
+cd shared && cp paths.sh.template paths.sh && vim paths.sh   # vim, or nano / your editor
 #    set RUNS (large shared storage) and MAMBA_ROOT_PREFIX / MAMBA_BIN
 cd ..
 

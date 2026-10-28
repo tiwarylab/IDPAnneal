@@ -26,7 +26,7 @@ clusters, and writes representative cluster-center structures that seed module 3
 
 ## Install (one time)
 ```bash
-cd ../shared && cp paths.sh.template paths.sh && $EDITOR paths.sh   # if not already done
+cd ../shared && cp paths.sh.template paths.sh && vim paths.sh   # vim/nano/your editor; if not already done
 cd ../clustering && ./install.sh     # builds tools/env (CPU, no GPU)
 ```
 

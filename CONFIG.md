@@ -24,7 +24,7 @@ Contents:
 the template and edit:
 
 ```bash
-cd shared && cp paths.sh.template paths.sh && $EDITOR paths.sh
+cd shared && cp paths.sh.template paths.sh && vim paths.sh   # vim, or nano / your editor
 ```
 
 | Key | Meaning |

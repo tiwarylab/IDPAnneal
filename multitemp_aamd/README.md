@@ -47,7 +47,7 @@ System preparation and MD production use separate environments:
 
 ## Install (one time)
 ```bash
-cd ../shared && cp paths.sh.template paths.sh && $EDITOR paths.sh    # if not done
+cd ../shared && cp paths.sh.template paths.sh && vim paths.sh    # vim/nano/your editor; if not done
 cd ../multitemp_aamd && ./install.sh      # builds tools/gmx-env (CPU) + tools/omm-env (CUDA)
 ```
 Both environments are built under `tools/` by `install.sh`.

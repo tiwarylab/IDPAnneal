@@ -20,7 +20,7 @@ in the run file and share the cg2all backmapping step. HPS-SS uses HOOMD-blue (v
 ## Install
 
 ```bash
-cd ../shared && cp paths.sh.template paths.sh && $EDITOR paths.sh   # set RUNS, MAMBA_*
+cd ../shared && cp paths.sh.template paths.sh && vim paths.sh   # vim/nano/your editor; set RUNS, MAMBA_*
 cd ../conformation_pool_generation
 ./install.sh        # builds tools/ (colabfold, calvados, cg2all, hpsss)
 ```
