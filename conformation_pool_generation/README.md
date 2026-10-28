@@ -25,8 +25,19 @@ cd ../conformation_pool_generation
 ./install.sh        # builds tools/ (colabfold, calvados, cg2all, hpsss)
 ```
 
+The installer is split so ColabFold (which needs a container runtime) is separate
+from the coarse-grained generators (which do not):
+```bash
+./install.sh             # everything: ColabFold + CALVADOS + cg2all + HPS-SS
+./install_cg.sh          # only the coarse-grained generators (no apptainer needed)
+./install_colabfold.sh   # only ColabFold (needs apptainer + internet)
+```
+ColabFold runs in an Apptainer/Singularity container, so a container runtime must
+be on PATH for it (on module-based clusters, `module load apptainer` first). On
+clusters without one, run `install_cg.sh` for the coarse-grained generators.
+
 Tools install under `conformation_pool_generation/tools/`. If `ghcr.io` is
-throttled, pre-seed the ColabFold image and install.sh skips the pull:
+throttled, pre-seed the ColabFold image and the installer skips the pull:
 ```bash
 apptainer pull colabfold.sif docker://ghcr.io/sokrypton/colabfold:1.6.2-cuda13
 cp colabfold.sif tools/colabfold/containers/
