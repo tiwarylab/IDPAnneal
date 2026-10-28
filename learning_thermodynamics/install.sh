@@ -17,7 +17,7 @@ if [ -d "$ENV" ]; then
   echo "idp-env exists -> skip (delete tools/idp-env to rebuild)"
 else
   echo "building idp-env (mdtraj + pytorch-cuda + einops; combined solve)"
-  # --override-channels: use ONLY the channels named here, never the fresh-micromamba
+  # --override-channels +: use ONLY the channels named here (never the fresh-micromamba
   # default (repo.anaconda.com), which otherwise stalls the solve. MAMBA_EXTRACT_THREADS
   # keeps peak memory low so memory-capped login nodes do not kill the build.
   MAMBA_EXTRACT_THREADS="${MAMBA_EXTRACT_THREADS:-2}" \
