@@ -273,3 +273,11 @@ work when using IDPAnneal. Full BibTeX entries are in [`references.bib`](referen
 - MDTraj — McGibbon et al., *Biophys. J.* (2015) [`mcgibbon2015mdtraj`]
 - DSSP secondary structure — Kabsch & Sander, *Biopolymers* (1983) [`kabsch1983dictionary`]
 - Denoising diffusion probabilistic models — Ho et al. (2020) [`ho2020denoising`]
+
+
+## License
+
+IDPAnneal is released under the MIT License (see [`LICENSE`](LICENSE)). The
+framework integrates third-party tools — AMINO and af2rave, SPIB, and
+Thermodynamic Maps (Tiwary group); CALVADOS; cg2all; ColabFold/AlphaFold2 —
+each of which retains its own license and terms; see the respective projects.
