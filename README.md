@@ -30,6 +30,15 @@ pressure and chemical potential, so the framework extends to other environmental
 variables; any suitable latent-to-structure reconstruction method can be used
 for backmapping.
 
+![IDPAnneal workflow](docs/fig1_idpanneal.png)
+
+*The IDPAnneal workflow: (A) build an initial conformation pool (CG-MD + AF2-rMSA),
+(B) select representative structures by clustering, (C) run multi-temperature
+all-atom MD, (D) learn the thermodynamics (AMINO feature reduction, SPIB latent
+space, Thermodynamic Maps generative model), (E) generate atomistic ensembles at
+any temperature via nearest-neighbour backmapping, with (F) validation MD and
+(G) ensemble-level evaluation.*
+
 ## Pipeline
 
 ```
@@ -228,6 +237,8 @@ work when using IDPAnneal. Full BibTeX entries are in [`references.bib`](referen
 
 **Conformational pool generation (module 1)**
 - AlphaFold2 — Jumper et al., *Nature* (2021) [`jumper2021highly`]
+- AF2-rMSA (reduced-MSA conformational sampling) — Del Alamo et al., *eLife*
+  (2022) [`del2022sampling`]
 - ColabFold — Mirdita et al., *Nature Methods* (2022) [`mirdita2022colabfold`]
 - CALVADOS — Tesei & Lindorff-Larsen, *Open Res. Eur.* (2023) [`tesei2023improved`];
   Tesei et al., *PNAS* (2021) [`tesei2021accurate`]
