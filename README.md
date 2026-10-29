@@ -251,8 +251,8 @@ work when using IDPAnneal. Full BibTeX entries are in [`references.bib`](referen
 - GROMACS — Páll et al., *J. Chem. Phys.* (2020) [`pall2020heterogeneous`]
 - Protein force fields — this work uses Amber03ws (Best et al., *JCTC* 2014
   [`best2014balanced`]) and Amber03wsc (Phan et al., *Nat. Commun.* 2025
-  [`phan2025optimized`]). Several other water-scaled Amber variants for
-  disordered proteins are included as options and can be selected or extended:
+  [`phan2025optimized`]). Several other Amber force fields for disordered proteins
+  are included as options and can be selected or extended:
   Amber99SBws [`best2014balanced`], Amber99SBws-STQp [`phan2025optimized`],
   Amber99SBws-stq (Tang, Fawzi & Mittal, *JPCB* 2020 [`tang2020refining`]), and
   a99SB-disp (Robustelli et al., *PNAS* 2018 [`robustelli2018developing`])

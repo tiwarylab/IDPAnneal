@@ -3,7 +3,9 @@
 The HPS-SS coarse-grained model (Rizuan et al., JCIM 2022): one bead per
 residue, with Ashbaugh-Hatch (hydropathy) pairwise interactions, Yukawa
 electrostatics, and sequence-dependent angle and dihedral potentials that encode
-secondary-structure propensity, run with HOOMD-blue. It is one of the module's
+secondary-structure propensity. This is a HOOMD-blue port of the model; the
+original (LAMMPS) implementation and parameterization are at
+https://github.com/azamat-rizuan/HPS-SS-model. It is one of the module's
 coarse-grained conformation-pool generators, selected with `cgmd: hps-ss`.
 
 ## How it runs
@@ -65,7 +67,8 @@ substantial (~100,000); too little can destabilize the start of production. A
 FIRE minimization (`fire_steps`) can be used instead for a shorter equilibration.
 
 ## Reference
-Rizuan, Jovic, Phan, Kim & Mittal, "Developing bonded potentials for a
-coarse-grained model of intrinsically disordered proteins," *J. Chem. Inf.
-Model.* 62, 4474-4485 (2022). Run with HOOMD-blue (Anderson et al., *Comput.
-Mater. Sci.* 2020).
+HPS-SS model: Rizuan, Jovic, Phan, Kim & Mittal, "Developing bonded potentials
+for a coarse-grained model of intrinsically disordered proteins," *J. Chem. Inf.
+Model.* 62, 4474-4485 (2022). DOI: 10.1021/acs.jcim.2c00450. Original (LAMMPS)
+implementation: https://github.com/azamat-rizuan/HPS-SS-model. This generator is
+a HOOMD-blue port (Anderson et al., *Comput. Mater. Sci.* 2020).
