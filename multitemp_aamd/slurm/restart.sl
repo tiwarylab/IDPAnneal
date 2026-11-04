@@ -27,6 +27,7 @@ MAX_RETRIES=10; attempt=0; NAN="Particle coordinate is NaN"
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="attempt_${attempt}.err"
     echo "=== restart attempt $attempt/$MAX_RETRIES: $(date) ==="
+    export SAVE_WATER_DCD=__SAVE_WATER_DCD__ SAVE_WATER_DCD_NS=__WATER_DCD_NS__ SAVE_XML_STATE=__SAVE_XML_STATE__
     "$MM" run -p "$OMMENV" python __OMMDIR__/run_production.py -f system -t "$PROD" -temp "$TEMP" -restart_type checkpoint 2> >(tee "$err" >&2)
     code=$?
     [ -f simulation.finished ] && break

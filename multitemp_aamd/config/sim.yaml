@@ -20,3 +20,8 @@ water_select: tip4p2005s
 equil_ns: 10                 # equilibration length (ns)
 prod_ns: 200                 # production length (ns)
 temperatures: [280, 300, 340, 380, 420, 460]   # K; one production run per temperature
+
+# --- trajectory / checkpoint saving (storage controls) ---
+save_water_dcd: false        # also save the full system WITH water as DCD (large). false = only the no-water .nc
+water_dcd_ns: 10             # if save_water_dcd, DCD frame interval in ns
+save_xml_state: false        # also save state_latest.xml (portable but ~doubles checkpoint size). false = binary .chk only

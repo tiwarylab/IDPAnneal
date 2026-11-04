@@ -122,11 +122,10 @@ if __name__=='__main__':
             restart_file = 'state_latest.chk'
         # else: restart_file stays as whatever was passed in via -restart_file
 
-        which_run_index = check_file("state1.chk")
-        os.system(f"cp {restart_file} {which_run_index}")
+        # one-level safety backup (overwritten each restart, not accumulated)
+        os.system(f"cp {restart_file} state_backup.chk")
 
         print(f'Restarting from checkpoint: {restart_file}')
-        print(f'Made a copy of {restart_file} as {which_run_index}')
         sim.loadCheckpoint(restart_file)
     
     elif restart_type == 'state':
@@ -137,11 +136,9 @@ if __name__=='__main__':
             restart_file = 'state_latest.xml'
         # else: restart_file stays as whatever was passed in via -restart_file
 
-        which_run_index = check_file("state1.xml")
-        os.system(f"cp {restart_file} {which_run_index}")
+        os.system(f"cp {restart_file} state_backup.xml")
 
         print(f'Restarting from XML state: {restart_file}')
-        print(f'Made a copy of {restart_file} as {which_run_index}')
         sim.loadState(restart_file)
     
     # Set up the reporters to report energies and coordinates every 100 steps
@@ -152,10 +149,19 @@ if __name__=='__main__':
                               density=True, speed=True)
     )
     
-    # saving the whole system usning DCDReporter from OMM
+    # saving the whole system (WITH water) using DCDReporter from OMM.
+    # Off by default -- the analysis pipeline uses the no-water .nc below, and the
+    # full-system DCD is the dominant disk cost (~150x an .nc frame). Enable only
+    # if you need solvent: SAVE_WATER_DCD=1, optional SAVE_WATER_DCD_NS for spacing.
     freq_save = 250000  # 250k x 4fs = 1000 ps = 1ns
-    dcd_file_name = check_file("traj1.dcd")
-    sim.reporters.append(app.DCDReporter(dcd_file_name, freq_save))
+    if os.environ.get("SAVE_WATER_DCD", "0") == "1":
+        dcd_every_ns = float(os.environ.get("SAVE_WATER_DCD_NS", "10"))  # default 10 ns
+        dcd_freq = int(round(dcd_every_ns * 250000))
+        dcd_file_name = check_file("traj1.dcd")
+        sim.reporters.append(app.DCDReporter(dcd_file_name, dcd_freq))
+        print(f'water DCD: ON, every {dcd_every_ns} ns -> {dcd_file_name}')
+    else:
+        print('water DCD: OFF (set SAVE_WATER_DCD=1 to enable)')
     
     # using NetCDFReporter from mdtraj to select a subset of the system to write into the trajectory
     # freq_save2nc = int(0.05*freq_save)  # 250k x 0.05 x 4fs = 50 ps
@@ -165,11 +171,17 @@ if __name__=='__main__':
     sim.reporters.append(reporters.NetCDFReporter(traj_file_name, int(0.05 * freq_save), atomSubset=pro.topology.select("not water")))
     
     
-    # Save the checkpoint every 1ns
+    # Save the binary checkpoint every 1 ns (sufficient for restart).
     sim.reporters.append(app.CheckpointReporter('state_latest.chk', freq_save))
-    
-    # Save XML state every 1ns
-    sim.reporters.append(app.CheckpointReporter('state_latest.xml',freq_save,writeState=True))
+    # XML state is OFF by default (roughly doubles checkpoint storage; the .chk
+    # alone restarts fine). Turn on with SAVE_XML_STATE=1 if you want the portable
+    # XML state too.
+    save_xml = os.environ.get("SAVE_XML_STATE", "0") == "1"
+    if save_xml:
+        sim.reporters.append(app.CheckpointReporter('state_latest.xml', freq_save, writeState=True))
+        print('XML state: ON (state_latest.xml every 1 ns)')
+    else:
+        print('XML state: OFF (set SAVE_XML_STATE=1 to enable)')
 
     print('Output files ...')
     print(f'nc file name : {traj_file_name}')
@@ -208,10 +220,10 @@ if __name__=='__main__':
     else:
         print('Production target already reached from checkpoint; nothing to run.')
 
-    # Save the checkpoint at the end of the simulation
+    # Save the binary checkpoint at the end; XML only if enabled.
     sim.saveCheckpoint('state_latest.chk')
-    # Save state at end as well !
-    sim.saveState('state_latest.xml')
+    if save_xml:
+        sim.saveState('state_latest.xml')
 
     os.system("touch simulation.finished")
     

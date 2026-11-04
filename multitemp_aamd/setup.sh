@@ -53,6 +53,11 @@ FF="$(ycfg forcefield)"; WATER="$(ycfg water)"; WATERG="$(ycfg water_gmx)"
 SALT="$(ycfg salt_conc)"; BOXD="$(ycfg box_dist)"
 FFSEL="$(ycfg ff_select)"; WATSEL="$(ycfg water_select)"
 EQUIL="$(ycfg equil_ns)"; PROD="$(ycfg prod_ns)"; TEMPS="$(ycfg temperatures)"
+# storage toggles -> 1/0 for the env vars run_production.py reads
+_wdcd="$(ycfg save_water_dcd)"; _xml="$(ycfg save_xml_state)"; WDCD_NS="$(ycfg water_dcd_ns)"
+case "${_wdcd,,}" in true|1|yes) SAVE_WATER_DCD=1;; *) SAVE_WATER_DCD=0;; esac
+case "${_xml,,}"  in true|1|yes) SAVE_XML_STATE=1;; *) SAVE_XML_STATE=0;; esac
+[ -n "$WDCD_NS" ] && [ "$WDCD_NS" != "None" ] || WDCD_NS=10
 echo "=== multitemp_aamd: $NAME / $RUN_ID ==="
 echo "    ff=$FF water=$WATER salt=$SALT box_d=$BOXD  equil=${EQUIL}ns prod=${PROD}ns temps=[$TEMPS]"
 
@@ -72,9 +77,9 @@ for cc in "${CENTERS[@]}"; do
     ln -sf "$MODULE/forcefields/${FF}.ff" "$td/${FF}.ff"
     # production SLURM with temp + prod length filled in
     OMMENV="$MODULE/tools/omm-env"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/production.sl" > "$td/production.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/restart.sl" > "$td/restart.sl"
   done
 done

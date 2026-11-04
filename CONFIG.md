@@ -95,6 +95,9 @@ GROMACS system preparation and OpenMM production.
 | `equil_ns` | Equilibration length (ns). |
 | `prod_ns` | Production length per temperature (ns). |
 | `temperatures` | The list of temperatures to simulate (K). These become the "training" temperatures everywhere downstream. |
+| `save_water_dcd` | Also save the full system WITH water as DCD (large). `false` = only the no-water `.nc` (default). |
+| `water_dcd_ns` | DCD frame interval in ns when `save_water_dcd` is true (default 10). |
+| `save_xml_state` | Also save `state_latest.xml` (portable but ~doubles checkpoint size). `false` = binary `.chk` only (default). |
 
 Production is restart-safe: a run resumes from its checkpoint and only
 simulates the remaining steps toward `prod_ns`, so preemption on a shared
