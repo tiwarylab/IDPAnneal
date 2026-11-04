@@ -18,9 +18,9 @@ n_init: 10                 # KMeans n_init (10 = deterministic; set 'auto' to ma
 # structural filters (ported from af2rave); cutoffs in nm
 filters:
   steric_clash:
-    enabled: true
+    enabled: false
     min_dist_nm: 0.11
   peptide_bond:
-    enabled: true
+    enabled: false
     mean_cutoff_nm: 0.14
     std_cutoff_nm: 0.02
