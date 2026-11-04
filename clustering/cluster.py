@@ -349,6 +349,23 @@ def main():
         frame.save_pdb(os.path.join(a.out_dir, f"cc_{k}.pdb"))
         record[f"cc_{k}.pdb"] = {"global_frame": int(gi), "source": str(label),
                                  "source_frame": int(li)}
+
+    # Align the written centers to a common reference (cc_0) by CA, so the
+    # individual cc_*.pdb overlay for visualization. (The per-source align earlier
+    # is only for filtering; clustering uses rotation-invariant distance features,
+    # so the saved centers were each in their own source frame.) CA superposition
+    # works regardless of differing full-atom topologies across sources.
+    _align_ref = md.load(os.path.join(a.out_dir, "cc_0.pdb"))
+    _ref_ca = _align_ref.topology.select("name CA")
+    for k in range(len(ids)):
+        _cp = os.path.join(a.out_dir, f"cc_{k}.pdb")
+        _ct = md.load(_cp)
+        _cca = _ct.topology.select("name CA")
+        if len(_cca) == len(_ref_ca):
+            _ct.superpose(_align_ref, atom_indices=_cca, ref_atom_indices=_ref_ca)
+            _ct.save_pdb(_cp)
+    print(f"[align] {len(ids)} centers aligned to cc_0 (CA)")
+
     with open(os.path.join(a.out_dir, "cluster_sources.json"), "w") as fh:
         json.dump({"centers": record,
                    "feature_mode": mode, "cluster_method": method,
