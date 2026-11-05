@@ -54,11 +54,18 @@ def load_pool(cp_dir, cgmd_engine):
                 traj_file = cand; break
         if traj_file and os.path.exists(top):
             members.append((f"AF2_{os.path.basename(depth_dir)}", traj_file, top))
-    cgmd_dir = os.path.join(cp_dir, cgmd_engine)
-    cdcd = os.path.join(cgmd_dir, "traj_AA.dcd")
-    ctop = os.path.join(cgmd_dir, "top_AA.pdb")
-    if os.path.exists(cdcd) and os.path.exists(ctop):
-        members.append((cgmd_engine, cdcd, ctop))
+    # the run file's cgmd name may use '-' while the generator wrote the dir with
+    # '_' (e.g. cgmd: hps-ss -> hps_ss/). Try the name as-is, then hyphen/underscore
+    # variants, so the CGMD branch is always found.
+    _cgmd_variants = [cgmd_engine, cgmd_engine.replace("-", "_"),
+                      cgmd_engine.replace("_", "-")]
+    for _cg in dict.fromkeys(_cgmd_variants):   # dedup, keep order
+        cgmd_dir = os.path.join(cp_dir, _cg)
+        cdcd = os.path.join(cgmd_dir, "traj_AA.dcd")
+        ctop = os.path.join(cgmd_dir, "top_AA.pdb")
+        if os.path.exists(cdcd) and os.path.exists(ctop):
+            members.append((_cg, cdcd, ctop))
+            break
     if not members:
         raise FileNotFoundError(f"no ensembles found under {cp_dir}")
 
