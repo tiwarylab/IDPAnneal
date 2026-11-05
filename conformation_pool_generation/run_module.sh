@@ -92,6 +92,7 @@ run_colabfold () {
   NS=$(cfget "$CF_YAML" num_seeds);     NR=$(cfget "$CF_YAML" num_recycle)
   NREL=$(cfget "$CF_YAML" num_relax);   MSA=$(cfget "$CF_YAML" msa_mode)
   MODEL=$(cfget "$CF_YAML" model_type); DROP=$(cfget "$CF_YAML" use_dropout)
+  record_config "$CF_YAML" "$BASE/colabfold.used.yaml"
   local DROPFLAG=""; [ "$DROP" = "True" ] && DROPFLAG="--use-dropout"
 
   local A3M=""
@@ -153,6 +154,7 @@ open('$seqfile','w').write(seq+'\n')
 
   echo "--- [cg2all] backmap CG -> all-atom ---"
   local DISCARD; DISCARD="$(micromamba run -p "$CALV_ENV" python -c "import yaml;print(int(yaml.safe_load(open('$HPSSS_YAML')).get('discard_first_nframes',0)))")"
+  record_config "$HPSSS_YAML" "$BASE/hpsss.used.yaml"
   micromamba run -p "$CG2ALL_ENV" python "$HPSSS_SRC/backmap_hpsss.py" \
       --sequence "$seqfile" --dcd "$work/Production_dump.dcd" --out-dir "$work" --name hpsss \
       --discard "$DISCARD"
@@ -187,6 +189,7 @@ run_calvados () {
   micromamba run -p "$CALV_ENV" python "$HELPER" write-calvados-config "$work/$NAME/config.yaml" "$CAL_YAML" "$FASTA"
   ( cd "$work" && micromamba run -p "$CALV_ENV" python "$NAME/run.py" --path "$NAME" )
   local DISCARD; DISCARD=$(cfget "$CAL_YAML" discard_first_nframes)
+  record_config "$CAL_YAML" "$BASE/calvados.used.yaml"
   micromamba run -p "$CALV_ENV" python "$HELPER" calvados-pre "$work/$NAME" "$NAME" "$DISCARD"
 
   echo "--- [cg2all] backmap CG -> all-atom ---"
