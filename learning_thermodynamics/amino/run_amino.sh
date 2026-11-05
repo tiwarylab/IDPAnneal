@@ -1,10 +1,10 @@
 #!/bin/bash
-# learning_thermodynamics / run_module.sh  (AMINO stage)
-#   ./run_module.sh <run.yaml> [--run-id ID]
+# amino/run_amino.sh
+#   ./run_amino.sh <run.yaml> [--run-id ID]
 # Reads module-3 MD trajectories from runs/<sys>/<rid>/multitemp_aamd/
 # and writes AMINO + SPIB-prep outputs to runs/<sys>/<rid>/learning_thermodynamics/amino/
 set -euo pipefail
-MODULE="$(cd "$(dirname "$0")" && pwd)"
+MODULE="$(cd "$(dirname "$0")/.." && pwd)"            # learning_thermodynamics/
 FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 [ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
 source "$FRAMEWORK/shared/paths.sh"
@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: run_module.sh <run.yaml> [--run-id ID]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: run_amino.sh <run.yaml> [--run-id ID]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 [ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $RUN_YAML"; exit 1; }
 

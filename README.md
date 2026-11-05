@@ -208,7 +208,7 @@ sbatch <run_dir>/multitemp_aamd/prep_array.sl                   # GROMACS prep; 
 multitemp_aamd/launch_campaign.sh runs/MyProtein/MyProtein.yaml # submit + resume production
 
 # 4. learning thermodynamics
-learning_thermodynamics/run_module.sh      runs/MyProtein/MyProtein.yaml   # AMINO
+learning_thermodynamics/amino/run_amino.sh runs/MyProtein/MyProtein.yaml   # AMINO
 learning_thermodynamics/spib/run_spib.sh   runs/MyProtein/MyProtein.yaml   # SPIB
 learning_thermodynamics/tm/run_tm.sh       runs/MyProtein/MyProtein.yaml   # ThermoMaps
 
