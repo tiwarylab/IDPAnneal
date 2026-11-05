@@ -22,3 +22,4 @@ tmp/
 conformation_pool_generation/hps_ss/hpsss_run.log
 conformation_pool_generation/hps_ss/hpsss_TDP43_run/
 conformation_pool_generation/hps_ss/tools/
+clustering/cg_coefficients/
