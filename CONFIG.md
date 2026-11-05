@@ -7,6 +7,28 @@ All configs are plain YAML. A commented-out key means the key is optional and
 the stage falls back to a sensible default (or derives the value automatically
 when run through a module's orchestrator script).
 
+### Default, working copy, and record
+
+Each module config exists in three forms:
+
+| File | Tracked? | Purpose |
+|------|----------|---------|
+| `config/X.default.yaml` | yes | reference values; never edited in place |
+| `config/X.yaml` | no (gitignored) | your working copy — edit this one |
+| `<stage output>/X.used.yaml` | n/a | copy of the config that produced that output |
+
+The working copy is created from the default the first time a module runs, so a
+fresh clone needs no setup step. Because it is gitignored, tuning a config for
+one system never shows up as a repo change. The paths listed below are the
+working copies.
+
+To go back to the shipped values, delete the working copy and let the next run
+recreate it:
+
+```bash
+rm learning_thermodynamics/config/amino.yaml   # recreated from amino.default.yaml
+```
+
 Contents:
 - [Framework paths (`shared/paths.sh`)](#framework-paths)
 - [Run files (`runs/<system>/<system>.yaml`)](#run-files)
@@ -43,11 +65,20 @@ A run file names one system and its inputs. Module orchestrators read it to
 resolve the output location `runs/<system>/<run_id>/`.
 
 ```yaml
-name: TDP43_CR                 # system name (the <system> in the runs/ path)
-fasta: TDP43_CR.fasta          # sequence (module 1 input)
-# cgmd: path/to/cg_trajectory  # optional coarse-grained trajectory input
-# run_id: default              # output subdirectory; defaults to "default"
+fasta: TDP43_CR.fasta          # sequence, relative to this file (module 1 input)
+
+colabfold:
+  msa_depths:                  # [max_seq, max_extra_seq] pairs; [] skips ColabFold
+    - [8, 16]
+
+cgmd: calvados                 # CG engine: calvados | hps-ss | empty to skip
+# run_id: default              # output subdirectory; --run-id overrides it
 ```
+
+The system name is **not** set here: it comes from the FASTA header, so
+`>TDP43_CR` puts the outputs under `runs/TDP43_CR/<run_id>/`. Start from
+`conformation_pool_generation/run.template.yaml`, which carries the full set of
+keys with comments.
 
 ---
 
