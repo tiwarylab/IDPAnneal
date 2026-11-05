@@ -350,11 +350,8 @@ def main():
         record[f"cc_{k}.pdb"] = {"global_frame": int(gi), "source": str(label),
                                  "source_frame": int(li)}
 
-    # Align the written centers to a common reference (cc_0) by CA, so the
-    # individual cc_*.pdb overlay for visualization. (The per-source align earlier
-    # is only for filtering; clustering uses rotation-invariant distance features,
-    # so the saved centers were each in their own source frame.) CA superposition
-    # works regardless of differing full-atom topologies across sources.
+    # Align the written centers to a common reference (cc_0) by CA so the
+    # individual cc_*.pdb overlay for visualization.
     _align_ref = md.load(os.path.join(a.out_dir, "cc_0.pdb"))
     _ref_ca = _align_ref.topology.select("name CA")
     for k in range(len(ids)):
