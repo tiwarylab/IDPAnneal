@@ -49,6 +49,7 @@ CENTERS_DIR="$RUN_ROOT/clustering"
 OUT="$RUN_ROOT/multitemp_aamd"
 [ -d "$CENTERS_DIR" ] || { echo "ERROR: no cluster centers at $CENTERS_DIR (run clustering first)"; exit 1; }
 mkdir -p "$OUT"
+record_config "$CFG" "$OUT/sim.used.yaml"
 
 # read config
 FF="$(ycfg forcefield)"; WATER="$(ycfg water)"; WATERG="$(ycfg water_gmx)"

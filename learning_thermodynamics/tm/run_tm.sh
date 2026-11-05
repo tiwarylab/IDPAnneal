@@ -38,6 +38,7 @@ MANIFEST="$SPIB_DIR/tm_manifest.json"
 [ -d "$SPIB_DIR" ] || { echo "ERROR: no SPIB output at $SPIB_DIR (run SPIB first)"; exit 1; }
 [ -f "$MANIFEST" ] || { echo "ERROR: no tm_manifest.json at $MANIFEST (re-run SPIB prep)"; exit 1; }
 mkdir -p "$OUT/models" "$OUT/outputs/training"
+record_config "$CFG" "$OUT/tm.used.yaml"
 echo "=== TM training: $NAME / $RUN_ID ==="
 
 # read YAML params
