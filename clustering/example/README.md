@@ -6,7 +6,7 @@ histogram, Rg/e2e cluster scatter, Rg KDE comparison).
 
 ## Run
 ```bash
-cd clustering/validation
+cd clustering/example
 jupyter notebook picking_initial_structures_IN.ipynb
 ```
 The IN reference data is in `IN_data/` beside the notebook; it is loaded

@@ -65,7 +65,7 @@ sequence
 | 4 | `learning_thermodynamics` | MD trajectories | reaction coordinate, states, generative model |
 | 5 | `generation_and_backmapping` | generative model | generated + backmapped ensembles |
 
-An optional **`validation/`** folder provides analysis notebooks that compare a
+An optional **`example/`** folder provides analysis notebooks that compare a
 generated ensemble against the training MD and an independent longer validation
 MD (radius of gyration, secondary structure, free-energy surface, state
 populations).
@@ -101,7 +101,7 @@ IDPAnneal/
   multitemp_aamd/                 module 3
   learning_thermodynamics/        module 4  (amino/ spib/ tm/)
   generation_and_backmapping/     module 5
-  validation/                     analysis notebooks (not a pipeline stage)
+  example/                     analysis notebooks (not a pipeline stage)
   runs/<system>/<run_id>/<module>/  all per-run outputs
 ```
 
