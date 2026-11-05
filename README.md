@@ -203,7 +203,9 @@ conformation_pool_generation/run_module.sh runs/MyProtein/MyProtein.yaml all
 clustering/run_module.sh runs/MyProtein/MyProtein.yaml
 
 # 3. multi-temperature MD
-multitemp_aamd/launch_campaign.sh runs/MyProtein/MyProtein.yaml
+multitemp_aamd/setup.sh runs/MyProtein/MyProtein.yaml           # build rep_*/T_*/
+sbatch <run_dir>/multitemp_aamd/prep_array.sl                   # GROMACS prep; setup.sh prints this path
+multitemp_aamd/launch_campaign.sh runs/MyProtein/MyProtein.yaml # submit + resume production
 
 # 4. learning thermodynamics
 learning_thermodynamics/run_module.sh      runs/MyProtein/MyProtein.yaml   # AMINO
@@ -218,6 +220,10 @@ The system name comes from the FASTA header, not from the run file or its name:
 `>MyProtein` puts the outputs under `runs/MyProtein/<run_id>/`. Every module
 resolves that same path from the run file, which is how each one finds the
 previous module's output.
+
+`launch_campaign.sh` is idempotent and only submits production: re-run it to
+pick up runs that died, and it skips anything finished or already queued. It
+requires `setup.sh` and the prep array to have run first.
 
 Each module's README documents its specific inputs, outputs, configuration, and
 batch-submission script. All configuration keys are described in
