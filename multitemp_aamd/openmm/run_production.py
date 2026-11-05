@@ -185,7 +185,8 @@ if __name__=='__main__':
 
     print('Output files ...')
     print(f'nc file name : {traj_file_name}')
-    print(f'dcd file name : {dcd_file_name}')
+    if SAVE_WATER_DCD:
+        print(f'water dcd file : {dcd_file_name}')
     print(f'state reporter file name : {state_reporter_output_file}')
     print('\n\n')
 
