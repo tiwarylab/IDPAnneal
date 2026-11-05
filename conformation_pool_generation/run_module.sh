@@ -19,6 +19,7 @@ MODULE="$(cd "$(dirname "$0")" && pwd)"
 FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 [ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing (copy shared/paths.sh.template)"; exit 1; }
 source "$FRAMEWORK/shared/paths.sh"
+source "$FRAMEWORK/shared/config.sh"
 : "${RUNS:?set RUNS in shared/paths.sh}"
 : "${MAMBA_BIN:?set MAMBA_BIN in shared/paths.sh}"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
@@ -35,8 +36,11 @@ HPSSS_SRC="$MODULE/hps_ss"
 
 HELPER="$MODULE/helper.py"
 CF_YAML="$MODULE/config/colabfold.yaml"
+ensure_config "$CF_YAML"
 CAL_YAML="$MODULE/config/calvados.yaml"
+ensure_config "$CAL_YAML"
 HPSSS_YAML="$MODULE/config/hpsss.yaml"
+ensure_config "$HPSSS_YAML"
 THIS_MODULE="conformation_pool"
 RMSA_SUB=AF2_rMSA
 CAL_SUB=calvados

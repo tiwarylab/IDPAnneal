@@ -9,11 +9,13 @@ MODULE="$(cd "$(dirname "$0")/.." && pwd)"            # learning_thermodynamics/
 FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 [ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
 source "$FRAMEWORK/shared/paths.sh"
+source "$FRAMEWORK/shared/config.sh"
 : "${RUNS:?set RUNS in shared/paths.sh}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"; ENV="$MODULE/tools/idp-env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/amino.yaml"
+ensure_config "$CFG"
 
 RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0
 while [ $# -gt 0 ]; do

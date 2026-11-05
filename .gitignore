@@ -29,3 +29,13 @@ clustering/align_centers.py
 clustering/center_ss.py
 conformation_pool_generation/submit_from_fasta.sh
 conformation_pool_generation/submit_pool_cluster.sbatch
+
+# per-user working config copies (defaults are tracked as *.default.yaml)
+conformation_pool_generation/config/colabfold.yaml
+conformation_pool_generation/config/calvados.yaml
+conformation_pool_generation/config/hpsss.yaml
+clustering/config/clustering.yaml
+multitemp_aamd/config/sim.yaml
+learning_thermodynamics/config/amino.yaml
+learning_thermodynamics/config/spib.yaml
+learning_thermodynamics/config/tm.yaml

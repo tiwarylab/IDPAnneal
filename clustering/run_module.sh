@@ -8,6 +8,7 @@ MODULE="$(cd "$(dirname "$0")" && pwd)"
 FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 [ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
 source "$FRAMEWORK/shared/paths.sh"
+source "$FRAMEWORK/shared/config.sh"
 : "${RUNS:?set RUNS in shared/paths.sh}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"
@@ -15,6 +16,7 @@ MM="$MAMBA_BIN"
 ENV="$MODULE/tools/env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"   # reuse run-spec/run-id parsing
 CFG="$MODULE/config/clustering.yaml"
+ensure_config "$CFG"
 THIS_MODULE="clustering"
 
 RUN_YAML=""; CLI_RUN_ID=""; FORCE=0

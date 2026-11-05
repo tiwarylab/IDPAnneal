@@ -16,6 +16,7 @@ MODULE="$(cd "$(dirname "$0")" && pwd)"
 FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 [ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
 source "$FRAMEWORK/shared/paths.sh"
+source "$FRAMEWORK/shared/config.sh"
 : "${RUNS:?set RUNS in shared/paths.sh}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"
@@ -23,6 +24,7 @@ MM="$MAMBA_BIN"
 GMX_ENV="$MODULE/tools/gmx-env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"   # reuse run-spec/run-id
 CFG="$MODULE/config/sim.yaml"
+ensure_config "$CFG"
 
 RUN_YAML=""; CLI_RUN_ID=""; LOCAL=0
 while [ $# -gt 0 ]; do
