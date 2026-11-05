@@ -23,3 +23,9 @@ conformation_pool_generation/hps_ss/hpsss_run.log
 conformation_pool_generation/hps_ss/hpsss_TDP43_run/
 conformation_pool_generation/hps_ss/tools/
 clustering/cg_coefficients/
+check_clustering.sh
+setup_tau_repeats.sh
+clustering/align_centers.py
+clustering/center_ss.py
+conformation_pool_generation/submit_from_fasta.sh
+conformation_pool_generation/submit_pool_cluster.sbatch
