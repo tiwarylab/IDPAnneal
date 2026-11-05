@@ -101,6 +101,16 @@ def idp_descriptors(traj):
 
 
 # --------------------------------------------------------------------------- #
+# Re2e (end-to-end distance) for all frames of a trajectory
+# --------------------------------------------------------------------------- #
+def compute_re2e(traj):
+    """Per-frame end-to-end distance (CA[0] to CA[-1]) in nm."""
+    ca = traj.atom_slice(traj.topology.select("name CA"))
+    n = ca.n_atoms
+    return np.linalg.norm(ca.xyz[:, 0, :] - ca.xyz[:, n-1, :], axis=1)
+
+
+# --------------------------------------------------------------------------- #
 # filters (ported from af2rave; operate on trajectory frames, return keep-mask)
 # --------------------------------------------------------------------------- #
 def peptide_bond_mask(traj, mean_cutoff=0.14, std_cutoff=0.02):
@@ -331,23 +341,55 @@ def main():
     seed = int(cfg.get("random_seed", 42))
     n_init = cfg.get("n_init", 10)
     if method == "kmeans":
-        ids, _ = kmeans_centers(feats, n, seed, n_init)
+        ids, cluster_labels = kmeans_centers(feats, n, seed, n_init)
     elif method == "regular_space":
-        ids, _ = regular_space_centers(feats, n, seed)
+        ids, cluster_labels = regular_space_centers(feats, n, seed)
     elif method == "both":
         nk = n // 2; nr = n - nk
-        ik, _ = kmeans_centers(feats, nk, seed, n_init)
-        ir, _ = regular_space_centers(feats, nr, seed)
+        ik, lk = kmeans_centers(feats, nk, seed, n_init)
+        ir, lr = regular_space_centers(feats, nr, seed)
         ids = np.concatenate([ik, ir])
+        # rebuild labels: assign each frame to nearest center in combined set
+        _d = np.linalg.norm(feats[:, None, :] - feats[ids][None, :, :], axis=2)
+        cluster_labels = _d.argmin(1)
     else:
         raise ValueError(f"cluster_method must be kmeans|regular_space|both, got {method}")
     ids = np.unique(ids)
     print(f"[cluster] method={method} -> {len(ids)} centers")
 
-    # 5. write centers (heavy-atom only) from the right source trajectory
+    # resolve: map global frame index -> (source_idx, local_frame_idx)
     def resolve(gi):
         si = int(np.searchsorted(bounds, gi, side="right") - 1)
         return si, gi - bounds[si]
+
+    # 5a. optional Re2e cap: replace any center exceeding max_re2e_nm with the
+    #     nearest frame in that cluster that satisfies the threshold.
+    max_re2e = cfg.get("max_re2e_nm", None)
+    if max_re2e:
+        # compute Re2e for every pooled frame
+        re2e_all = np.concatenate([compute_re2e(t) for _, t in kept_trajs])
+        new_ids = ids.copy()
+        for k, gi in enumerate(ids):
+            if re2e_all[gi] <= max_re2e:
+                continue   # primary center is fine
+            # find all frames in this cluster, sorted by feature distance to center
+            mask = np.where(cluster_labels == k)[0]
+            dists = np.linalg.norm(feats[mask] - feats[gi], axis=1)
+            order = mask[np.argsort(dists)]
+            ok = order[re2e_all[order] <= max_re2e]
+            if len(ok):
+                new_ids[k] = ok[0]
+                si_old, li_old = resolve(gi); si_new, li_new = resolve(ok[0])
+                lold = kept_trajs[si_old][0]; lnew = kept_trajs[si_new][0]
+                print(f"[re2e_cap] cc_{k}: Re2e={re2e_all[gi]:.2f}>{max_re2e} nm "
+                      f"({lold} fr{li_old}) -> Re2e={re2e_all[ok[0]]:.2f} nm "
+                      f"({lnew} fr{li_new})")
+            else:
+                print(f"[re2e_cap] WARNING cc_{k}: no frame in cluster {k} "
+                      f"with Re2e<={max_re2e} nm; keeping original center")
+        ids = new_ids
+
+    # 5. write centers (heavy-atom only) from the right source trajectory
     record = {}
     for k, gi in enumerate(ids):
         si, li = resolve(gi)

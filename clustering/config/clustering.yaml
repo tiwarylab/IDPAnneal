@@ -24,3 +24,5 @@ filters:
     enabled: false
     mean_cutoff_nm: 0.14
     std_cutoff_nm: 0.02
+
+max_re2e_nm: 10.0   # nm; replace centers exceeding this Re2e with nearest cluster member below threshold
