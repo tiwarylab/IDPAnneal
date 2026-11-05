@@ -1,6 +1,7 @@
 #!/bin/bash
 # amino/run_amino.sh
-#   ./run_amino.sh <run.yaml> [--run-id ID]
+#   ./run_amino.sh <run.yaml> [--run-id ID] [--submit]
+#     --submit   run as a SLURM job (amino.sl) instead of inline
 # Reads module-3 MD trajectories from runs/<sys>/<rid>/multitemp_aamd/
 # and writes AMINO + SPIB-prep outputs to runs/<sys>/<rid>/learning_thermodynamics/amino/
 set -euo pipefail
@@ -14,14 +15,15 @@ MM="$MAMBA_BIN"; ENV="$MODULE/tools/idp-env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/amino.yaml"
 
-RUN_YAML=""; CLI_RUN_ID=""
+RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id) CLI_RUN_ID="$2"; shift 2 ;;
+    --submit) SUBMIT=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: run_amino.sh <run.yaml> [--run-id ID]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: run_amino.sh <run.yaml> [--run-id ID] [--submit]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 [ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $RUN_YAML"; exit 1; }
 
@@ -32,5 +34,17 @@ OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/amino"
 [ -d "$MT" ] || { echo "ERROR: no multitemp_aamd at $MT (run module 3 first)"; exit 1; }
 mkdir -p "$OUT"
 echo "=== learning_thermodynamics/amino: $NAME / $RUN_ID ==="
-"$MM" run -p "$ENV" python "$MODULE/amino/run_amino.py" --mt-dir "$MT" --out-dir "$OUT" --config "$CFG"
-echo "=== AMINO stage done -> $OUT ==="
+
+if [ "$SUBMIT" = "1" ]; then
+  # fill the SLURM placeholders + submit from the output dir
+  sed -e "s|__MM__|$MM|g" -e "s|__AMINO_ENV__|$ENV|g" \
+      -e "s|__MT_DIR__|$MT|g" -e "s|__OUT_DIR__|$OUT|g" -e "s|__CFG__|$CFG|g" \
+      -e "s|__AMINO_PY__|$MODULE/amino/run_amino.py|g" \
+      "$MODULE/amino/amino.sl" > "$OUT/amino.sl"
+  ( cd "$OUT" && sbatch amino.sl )
+  echo "=== AMINO submitted; results -> $OUT ==="
+  echo "    log: $OUT/slurm.out"
+else
+  "$MM" run -p "$ENV" python "$MODULE/amino/run_amino.py" --mt-dir "$MT" --out-dir "$OUT" --config "$CFG"
+  echo "=== AMINO stage done -> $OUT ==="
+fi
