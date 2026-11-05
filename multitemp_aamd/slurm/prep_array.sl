@@ -22,3 +22,8 @@ echo "prep center $i on $(hostname)"
 "$MM" run -p "$GMXENV" bash "$MODULE/gmx/setup_system.sh" \
     input.pdb "$FF" "$WATER" "$WATERG" "$SALT" "$BOXD" "$FFSEL" "$WATSEL" "$FFDIR" "$MDPDIR"
 echo "prep center $i done -> $rep/system.{gro,top}"
+# move this task's logs to the run dir so the module dir stays clean
+mkdir -p "$OUT/prep_logs"
+mv "$MODULE/prep_${SLURM_ARRAY_JOB_ID}_${i}.out" \
+   "$MODULE/prep_${SLURM_ARRAY_JOB_ID}_${i}.err" \
+   "$OUT/prep_logs/" 2>/dev/null || true
