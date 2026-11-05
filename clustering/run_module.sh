@@ -32,7 +32,9 @@ FORCEFLAG=""; [ "$FORCE" = "1" ] && FORCEFLAG="--force"
 
 SPEC="$("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")" || { echo "ERROR: run-spec failed (bad run file or env?)"; exit 1; }
 [ -n "$SPEC" ] || { echo "ERROR: run-spec returned nothing for $RUN_YAML"; exit 1; }
-read FASTA CGMD NAME <<< "$SPEC"
+FASTA="$(printf '%s' "$SPEC" | cut -f1)"
+CGMD="$(printf '%s' "$SPEC" | cut -f2)"
+NAME="$(printf '%s' "$SPEC" | cut -f3)"
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 RUN_ROOT="$RUNS/$NAME/$RUN_ID"
 CP_DIR="$RUN_ROOT/conformation_pool"
