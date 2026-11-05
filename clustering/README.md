@@ -61,7 +61,11 @@ Module 1 must have produced `conformation_pool/` for that (system, run_id) first
 | `filters.steric_clash.enabled` | `false` | steric clash filter |
 | `filters.peptide_bond.enabled` | `false` | peptide bond geometry filter |
 
-An alternative PCA config is provided at `config/clustering_pca.yaml`.
+To cluster in PCA space instead, copy `config/clustering_pca.template.yaml`
+over your working `config/clustering.yaml` (or just set `feature_mode: pca`).
+PCA selects for global-size extremes, so it is better suited to analysis than
+to seeding MD: its centers can be far more extended than the descriptor-based
+ones, and correspondingly more expensive to solvate.
 
 ## Analysis tools
 ```bash

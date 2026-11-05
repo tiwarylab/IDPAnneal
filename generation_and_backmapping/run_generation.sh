@@ -8,6 +8,7 @@ MODULE="$(cd "$(dirname "$0")" && pwd)"
 FRAMEWORK="$(cd "$MODULE/.." && pwd)"
 [ -f "$FRAMEWORK/shared/paths.sh" ] || { echo "ERROR: $FRAMEWORK/shared/paths.sh missing"; exit 1; }
 source "$FRAMEWORK/shared/paths.sh"
+source "$FRAMEWORK/shared/config.sh"
 : "${RUNS:?set RUNS}"; : "${MAMBA_BIN:?set MAMBA_BIN}"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"
@@ -16,6 +17,7 @@ ENV="$LT/tools/idp-env"                      # single combined env (torch + mdtr
 TMPKG="$LT/tm/thermodynamic-maps"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/generation.yaml"
+ensure_config "$CFG"
 
 RUN_YAML=""; CLI_RUN_ID=""; SKIP_REF=0; EMIT=""
 while [ $# -gt 0 ]; do
@@ -36,6 +38,7 @@ TM_DIR="$BASE/learning_thermodynamics/tm"
 MD_ROOT="$BASE/multitemp_aamd"
 OUT="$BASE/generation_and_backmapping"
 mkdir -p "$OUT"
+record_config "$CFG" "$OUT/generation.used.yaml"
 echo "=== generation+backmapping: $NAME / $RUN_ID ==="
 
 y () { "$MM" run -p "$ENV" python -c "import yaml;v=yaml.safe_load(open('$CFG')).get('$1','');print(v if not isinstance(v,list) else ' '.join(map(str,v)))"; }
