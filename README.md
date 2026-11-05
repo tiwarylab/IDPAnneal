@@ -186,17 +186,18 @@ share a single environment (`idp-env`).
 
 ## Running the pipeline
 
-Each module is run through its orchestrator with a run file. In outline:
+Each module is run through its orchestrator with a run file. Start from the
+template and point it at your FASTA:
 
 ```bash
 # define a run
-cat > runs/MyProtein/MyProtein.yaml <<'YAML'
-name: MyProtein
-fasta: MyProtein.fasta
-YAML
+mkdir -p runs/MyProtein
+cp MyProtein.fasta runs/MyProtein/
+cp conformation_pool_generation/run.template.yaml runs/MyProtein/MyProtein.yaml
+# then edit MyProtein.yaml: set `fasta:`, and pick `msa_depths` / `cgmd`
 
-# 1. conformation pool
-conformation_pool_generation/run_module.sh runs/MyProtein/MyProtein.yaml
+# 1. conformation pool   (stage: colabfold | cgmd | all; default all)
+conformation_pool_generation/run_module.sh runs/MyProtein/MyProtein.yaml all
 
 # 2. clustering
 clustering/run_module.sh runs/MyProtein/MyProtein.yaml
@@ -212,6 +213,11 @@ learning_thermodynamics/tm/run_tm.sh       runs/MyProtein/MyProtein.yaml   # The
 # 5. generation and backmapping
 generation_and_backmapping/run_generation.sh runs/MyProtein/MyProtein.yaml
 ```
+
+The system name comes from the FASTA header, not from the run file or its name:
+`>MyProtein` puts the outputs under `runs/MyProtein/<run_id>/`. Every module
+resolves that same path from the run file, which is how each one finds the
+previous module's output.
 
 Each module's README documents its specific inputs, outputs, configuration, and
 batch-submission script. All configuration keys are described in
