@@ -45,7 +45,7 @@ if [ ! -f state_latest.chk ]; then
 fi
 
 # 2) production with NaN auto-restart
-MAX_RETRIES=10; attempt=0; NAN="Particle coordinate is NaN"
+MAX_RETRIES=10; attempt=0; NAN="is NaN"
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="attempt_${attempt}.err"
     echo "=== production attempt $attempt/$MAX_RETRIES: $(date) ==="
