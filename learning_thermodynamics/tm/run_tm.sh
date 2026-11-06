@@ -1,6 +1,6 @@
 #!/bin/bash
 # tm/run_tm.sh  (TRAINING only; generation is module 5)
-#   ./run_tm.sh <run.yaml> [--run-id ID] [--submit]
+#   ./run_tm.sh <run.yaml> [--run-id ID] [--seed N] [--submit]
 # Trains the ThermoMaps diffusion model on the SPIB IB-space representations,
 # using the SPIB tm_manifest.json as the explicit file->temperature contract.
 # Writes the trained model + run_metadata.pt (the module-4 -> module-5 handoff).
@@ -19,15 +19,16 @@ HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/tm.yaml"
 ensure_config "$CFG"
 
-RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0
+RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0; CLI_SEED=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id) CLI_RUN_ID="$2"; shift 2 ;;
+    --seed)   CLI_SEED="$2"; shift 2 ;;
     --submit) SUBMIT=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: run_tm.sh <run.yaml> [--run-id ID] [--submit]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: run_tm.sh <run.yaml> [--run-id ID] [--seed N] [--submit]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 [ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $RUN_YAML"; exit 1; }
 
@@ -35,6 +36,9 @@ read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAM
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 SPIB_DIR="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/spib"
 OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/tm"
+# a seed given on the command line gets its own output dir, so runs with
+# different seeds share one SPIB input without overwriting each other
+[ -n "$CLI_SEED" ] && OUT="${OUT}_seed${CLI_SEED}"
 MANIFEST="$SPIB_DIR/tm_manifest.json"
 [ -d "$SPIB_DIR" ] || { echo "ERROR: no SPIB output at $SPIB_DIR (run SPIB first)"; exit 1; }
 [ -f "$MANIFEST" ] || { echo "ERROR: no tm_manifest.json at $MANIFEST (re-run SPIB prep)"; exit 1; }
@@ -46,7 +50,7 @@ if [ "$SUBMIT" = "1" ]; then
   # tm.sl re-invokes this script inside the job; pass the run id through but
   # NOT --submit, so the in-job call runs inline instead of submitting again.
   ( cd "$OUT" && sbatch --export=ALL,IDPANNEAL_ROOT="$FRAMEWORK" \
-      "$MODULE/tm/tm.sl" "$RUN_YAML" --run-id "$RUN_ID" )
+      "$MODULE/tm/tm.sl" "$RUN_YAML" --run-id "$RUN_ID" ${CLI_SEED:+--seed "$CLI_SEED"} )
   echo "=== TM submitted; results -> $OUT ==="
   echo "    log: $OUT/slurm.out"
   exit 0
@@ -60,6 +64,8 @@ STMIN="$(y scaled_temperature_min)"; STMAX="$(y scaled_temperature_max)"
 PERTURB="$(y perturb_scale)"; EPOCHS="$(y epochs)"; BS="$(y train_batch_size)"
 LR="$(y learning_rate)"; MD="$(y model_dim)"; NR="$(y num_resolutions)"
 DT="$(y diffusion_timesteps)"; SEED="$(y seed)"; CKID="$(y checkpoint_id)"; CKINT="$(y checkpoint_interval)"
+[ -n "$CLI_SEED" ] && SEED="$CLI_SEED"        # --seed wins over the config
+echo "    seed=$SEED  ->  $OUT"
 STRICT=""; [ "$(y strict)" = "False" ] && STRICT="--no-strict"   # default strict=true
 
 export PYTHONPATH="$TMPKG/src"
