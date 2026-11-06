@@ -142,9 +142,16 @@ def md_traj_path(md_root, center, temp, layout, traj_name, top_name, top_selecti
         p = os.path.join(d, traj_name)
         if os.path.isfile(p):
             return p
-        # fallback: raw production segments (pre-join / legacy single-file)
-        segs = sorted(_glob.glob(os.path.join(d, "traj[1-9]*.nc")))
-        return segs[0] if segs else p
+        # fallback: every raw production segment, in numeric order (a resumed
+        # run writes traj1.nc, traj2.nc, ...; mdtraj.load concatenates a list)
+        segs = _glob.glob(os.path.join(d, "traj[1-9]*.nc"))
+        if not segs:
+            return p
+        def _n(x):
+            m = re.search(r"traj(\d+)\.nc$", os.path.basename(x))
+            return int(m.group(1)) if m else 0
+        segs.sort(key=_n)
+        return segs if len(segs) > 1 else segs[0]
     if layout == "legacy":
         d = os.path.join(md_root, f"rep_{center}", f"openmm_{temp}")
         top = os.path.join(md_root, f"rep_{center}", top_name)
@@ -162,6 +169,10 @@ def main():
     ap.add_argument("--spib-dir", default=None, help="SPIB output dir (overrides config)")
     ap.add_argument("--md-root", default=None, help="MD trajectories root (overrides config)")
     ap.add_argument("--out", default=None, help="output training.pkl (overrides config)")
+    ap.add_argument("--validation", action="store_true",
+                    help="build a validation reference: implies --project-spib and "
+                         "keep_frames=null (the whole trajectory). Combine with "
+                         "skip_frames in the config to hold out the training window.")
     ap.add_argument("--project-spib", action="store_true",
                     help="project NEW MD through the trained SPIB (for validation.pkl): "
                          "compute AMINO OPs, scale by training min/range, apply the "
@@ -181,12 +192,23 @@ def main():
     traj_name = cfg.get("traj_name", "traj_joined.nc")
     top_name = cfg.get("topology", "start_sys.pdb")
     keep_frames = cfg.get("keep_frames")                    # cap per traj (align w/ SPIB)
+    if a.validation:
+        a.project_spib = True
+        keep_frames = None                                  # whole trajectory
+        print("[ref] --validation: project-spib on, keep_frames ignored")
+    skip_frames = cfg.get("skip_frames") or 0               # drop leading frames (held-out tail)
+    rg_atoms = str(cfg.get("rg_atoms", "all")).upper()      # all | CA (clustering uses CA)
+    if rg_atoms not in ("ALL", "CA"):
+        raise SystemExit(f"ERROR: rg_atoms must be 'all' or 'CA', got {rg_atoms!r}")
     # cache the sliced topology per rep (rep-level topology shared across temps)
     _subset_top_cache = {}
 
     manifest = load_tm_manifest(spib_dir)
     prefix = spib_prefix(os.path.join(spib_dir, "SPIB"))
     print(f"[ref] {len(manifest)} trajectories; layout={layout}"
+          + (f"; skip_frames={skip_frames}" if skip_frames else "")
+          + f"; rg_atoms={rg_atoms}"
+          + (f"; keep_frames={keep_frames}" if keep_frames else "")
           + (" [project-spib: trained-SPIB projection]" if a.project_spib else ""))
 
     # for --project-spib: load the trained SPIB model + AMINO features + training scaling
@@ -223,8 +245,14 @@ def main():
         center = int(m.group(1)) if m else k
         traj_f, top_f = md_traj_path(md_root, center, temp, layout,
                                      traj_name, top_name, top_selection)
-        if not (os.path.isfile(traj_f) and os.path.isfile(top_f)):
+        _tf = traj_f if isinstance(traj_f, list) else [traj_f]
+        if not (all(os.path.isfile(x) for x in _tf) and os.path.isfile(top_f)):
             print(f"[ref] WARNING skip (missing MD): {traj_f}"); continue
+        if len(_tf) > 1:
+            print(f"[ref]   WARNING {len(_tf)} raw segments "
+                  f"({', '.join(os.path.basename(x) for x in _tf)}) concatenated "
+                  f"without trimming restart overlaps; run "
+                  f"multitemp_aamd/join_trajectories.sh to build traj_joined.nc")
 
         # load the MD trajectory (both modes need it for rg/dssp/e2e). For the
         # trained-SPIB projection we also keep the not-water subset (the AMINO
@@ -235,6 +263,13 @@ def main():
         subtop = _subset_top_cache[top_f]
         t_sub = md.load(traj_f, top=subtop)                  # not-water subset (AMINO space)
         nf = t_sub.n_frames
+        if skip_frames:
+            if nf <= int(skip_frames):
+                print(f"[ref] WARNING skip (only {nf} frames, skip_frames="
+                      f"{skip_frames}): {traj_f}")
+                continue
+            t_sub = t_sub[int(skip_frames):]
+            nf = t_sub.n_frames
         if keep_frames is not None:
             nf = min(nf, int(keep_frames))
             t_sub = t_sub[:nf]
@@ -261,7 +296,8 @@ def main():
                   f"(MD {t.n_frames}, spib {len(spib1spib2)}, labels {len(spib_label)}) "
                   f"-> using first {n}")
         t = t[:n]
-        rg = md.compute_rg(t)
+        rg = md.compute_rg(t.atom_slice(t.topology.select("name CA"))
+                           if rg_atoms == "CA" else t)
         asph = md.asphericity(t)
         ca = t.topology.select("name CA")
         e2e = md.compute_distances(t, [[ca[0], ca[-1]]])[:, 0] if len(ca) >= 2 else np.full(n, np.nan)
