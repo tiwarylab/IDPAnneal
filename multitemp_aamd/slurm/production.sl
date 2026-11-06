@@ -25,7 +25,7 @@ TEMP=__TEMP__; PROD=__PROD__; EQUIL=__EQUIL__
 # link system + force field from the parent rep (absolute paths; never self-link).
 REPDIR="$(cd .. && pwd)"
 [ "$REPDIR" = "$PWD" ] && { echo "ERROR: refusing to link onto self ($PWD)"; exit 1; }
-for ff in "$REPDIR"/*.ff; do [ -e "$ff" ] && ln -sf "$ff" "./$(basename "$ff")"; done
+for ff in "$REPDIR"/*.ff; do [ -e "$ff" ] && ln -sfn "$ff" "./$(basename "$ff")"; done
 ln -sf "$REPDIR/system.gro" ./system.gro
 ln -sf "$REPDIR/system.top" ./system.top
 [ -s system.gro ] && [ -s system.top ] || { echo "ERROR: system.{gro,top} missing/empty in $REPDIR (run prep)"; exit 1; }

@@ -19,9 +19,9 @@ echo "Node: $(hostname)"; nvidia-smi
 
 TEMP=__TEMP__; PROD=__PROD__
 # link the force field from the parent rep (for the topology's relative #include)
-for ff in ../*.ff; do [ -e "$ff" ] && ln -sf "$ff" "$(basename "$ff")"; done   # parent rep ff
+for ff in ../*.ff; do [ -e "$ff" ] && ln -sfn "$ff" "$(basename "$ff")"; done   # parent rep ff
 REPDIR="$(cd .. && pwd)"; [ "$REPDIR" = "$PWD" ] && { echo "ERROR: self-link refused"; exit 1; }
-for ff in "$REPDIR"/*.ff; do [ -e "$ff" ] && ln -sf "$ff" "./$(basename "$ff")"; done
+for ff in "$REPDIR"/*.ff; do [ -e "$ff" ] && ln -sfn "$ff" "./$(basename "$ff")"; done
 ln -sf "$REPDIR/system.gro" ./system.gro; ln -sf "$REPDIR/system.top" ./system.top
 MAX_RETRIES=10; attempt=0; NAN="Particle coordinate is NaN"
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do

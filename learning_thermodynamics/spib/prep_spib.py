@@ -31,7 +31,12 @@ def discover_colvars(amino_dir, temps=None):
     temps_used, centers)."""
     files = glob.glob(os.path.join(amino_dir, "colvar_*_*.npy"))
     if not files:
-        raise FileNotFoundError(f"no colvar_<i>_<T>.npy in {amino_dir} (run AMINO first)")
+        # run_amino.py writes the scaled colvars one level down
+        files = glob.glob(os.path.join(amino_dir, "spib_inputs", "colvar_*_*.npy"))
+    if not files:
+        raise FileNotFoundError(
+            f"no colvar_<i>_<T>.npy in {amino_dir} or {amino_dir}/spib_inputs "
+            "(run AMINO first)")
     # parse (center, temp)
     parsed = {}
     for f in files:
