@@ -5,7 +5,7 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH --gres=gpu:nvidia_l40s:1
-#SBATCH --time=1-23:59:59
+#SBATCH --time=__WALLTIME__
 #SBATCH --output=slurm.out
 #SBATCH --error=slurm.err
 #SBATCH --mail-type=ALL

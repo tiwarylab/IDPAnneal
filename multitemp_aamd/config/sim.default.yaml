@@ -19,6 +19,7 @@ water_select: tip4p2005s
 # --- OpenMM equilibration + production ---
 equil_ns: 10                 # equilibration length (ns)
 prod_ns: 200                 # production length (ns)
+walltime: "23:59:59"         # SLURM wall time per production job; raise it with prod_ns
 temperatures: [280, 300, 340, 380, 420, 460]   # K; one production run per temperature
 
 # --- trajectory / checkpoint saving (storage controls) ---
