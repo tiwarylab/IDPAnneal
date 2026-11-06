@@ -20,6 +20,8 @@ water_select: tip4p2005s
 equil_ns: 10                 # equilibration length (ns)
 prod_ns: 200                 # production length (ns)
 walltime: "23:59:59"         # SLURM wall time per production job; raise it with prod_ns
+extend_ns: 1000              # extension target (ns) for launch_campaign.sh --extend
+extend_walltime: "1-23:59:59"  # wall time per extension job
 temperatures: [280, 300, 340, 380, 420, 460]   # K; one production run per temperature
 
 # --- trajectory / checkpoint saving (storage controls) ---

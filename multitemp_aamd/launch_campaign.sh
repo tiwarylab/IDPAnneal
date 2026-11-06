@@ -31,11 +31,12 @@ GMX_ENV="$MODULE/tools/gmx-env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/sim.yaml"
 
-RUN_YAML=""; CLI_RUN_ID=""; MAXRESUB=20; DRYRUN=0
+RUN_YAML=""; CLI_RUN_ID=""; MAXRESUB=20; DRYRUN=0; EXTEND=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id)       CLI_RUN_ID="$2"; shift 2 ;;
     --max-resubmit) MAXRESUB="$2"; shift 2 ;;
+    --extend) EXTEND=1; shift ;;
     --dry-run)      DRYRUN=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
@@ -60,7 +61,11 @@ mapfile -t REPS < <(ls -d "$BASE"/rep_* 2>/dev/null | sort -V)
 # snapshot my current job names once (cheap; avoids a squeue call per dir)
 RUNNING="$(squeue -u "$USER" -h -o '%j' 2>/dev/null || true)"
 
-echo "=== campaign: $NAME / $RUN_ID  (${#REPS[@]} centers x $(wc -w <<<"$TEMPS") temps) ==="
+MARKER="simulation.finished"; SCRIPT="production.sl"; PREFIX="aamd"; CNTF=".resubmit_count"
+if [ "$EXTEND" = "1" ]; then
+  MARKER="extension.finished"; SCRIPT="extend.sl"; PREFIX="ext"; CNTF=".extend_count"
+fi
+echo "=== ${EXTEND/1/extension }campaign${EXTEND:+}: $NAME / $RUN_ID  (${#REPS[@]} centers x $(wc -w <<<"$TEMPS") temps) ==="
 n_done=0; n_run=0; n_sub=0; n_block=0
 for rep in "${REPS[@]}"; do
   i="$(basename "$rep" | sed 's/rep_//')"
@@ -70,10 +75,15 @@ for rep in "${REPS[@]}"; do
     continue
   fi
   for T in $TEMPS; do
-    dir="$rep/T_$T"; name="aamd_${NAME}_${i}_${T}"
+    dir="$rep/T_$T"; name="${PREFIX}_${NAME}_${i}_${T}"
     [ -d "$dir" ] || { echo "  $name: T dir missing (run setup.sh)"; continue; }
 
-    if [ -f "$dir/simulation.finished" ]; then
+    if [ "$EXTEND" = "1" ] && [ ! -f "$dir/simulation.finished" ]; then
+      n_block=$((n_block+1))
+      echo "  $name: training run not finished -> SKIP (extend only completed runs)"
+      continue
+    fi
+    if [ -f "$dir/$MARKER" ]; then
       n_done=$((n_done+1));  # finished
       continue
     fi
@@ -82,7 +92,7 @@ for rep in "${REPS[@]}"; do
       continue
     fi
     # resubmit guard
-    cnt_file="$dir/.resubmit_count"; cnt=0
+    cnt_file="$dir/$CNTF"; cnt=0
     [ -f "$cnt_file" ] && cnt="$(cat "$cnt_file" 2>/dev/null || echo 0)"
     if [ "$cnt" -ge "$MAXRESUB" ]; then
       n_block=$((n_block+1)); echo "  $name: hit max-resubmit ($cnt>=$MAXRESUB) -> SKIP, investigate $dir"
@@ -92,7 +102,7 @@ for rep in "${REPS[@]}"; do
     if [ "$DRYRUN" = "1" ]; then
       echo "  $name: WOULD submit (resubmit #$((cnt+1)))"
     else
-      ( cd "$dir" && sbatch --job-name="$name" production.sl >/dev/null )
+      ( cd "$dir" && sbatch --job-name="$name" "$SCRIPT" >/dev/null )
       echo "$((cnt+1))" > "$cnt_file"
       echo "  $name: submitted (resubmit #$((cnt+1)))"
     fi

@@ -58,6 +58,10 @@ if __name__=='__main__':
                         choices=['checkpoint', 'state'],
                         help='Restart from binary checkpoint or XML state.\nDefaults to state_latest.chk/xml if present, otherwise uses -restart_file.',
                         default='checkpoint')
+    parser.add_argument('--finished-marker', type=str,
+                        default='simulation.finished',
+                        help='File touched on completion. extend.sl passes '
+                             'extension.finished so the training marker is kept.')
 
     parser.add_argument('-restart_file', type=str,
                         help='optional restart filename; only used if state_latest.chk/xml is not present',
@@ -224,6 +228,6 @@ if __name__=='__main__':
     if save_xml:
         sim.saveState('state_latest.xml')
 
-    os.system("touch simulation.finished")
+    os.system(f"touch {args.finished_marker}")
     
     print('Done!')
