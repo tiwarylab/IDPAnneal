@@ -102,6 +102,7 @@ for SEED in $SEEDS; do
     --output-dir "$SAMP"
   "$MM" run -p "$ENV" python "$MODULE/backmap.py" \
     --config "$CFG" --samples-dir "$SAMP" --reference "$REF" \
+    --metadata "$TM_DIR/outputs/training/run_metadata.pt" \
     --out "$OUT/idpanneal_${SEED}.pkl" $EMIT \
     --structures-dir "$OUT/backmapped_structures_seed${SEED}"
 done

@@ -86,6 +86,9 @@ def main():
     ap.add_argument("--config", required=True)
     ap.add_argument("--samples-dir", required=True, help="sample_tm output (T=*_P=*/)")
     ap.add_argument("--reference", required=True, help="training.pkl")
+    ap.add_argument("--metadata", default=None,
+                    help="TM run_metadata.pt; its latent_mean/latent_std say what "
+                         "space the generated samples are in (they are z-scored)")
     ap.add_argument("--out", required=True, help="idpanneal_<seed>.pkl")
     ap.add_argument("--emit-structures", action="store_true",
                     help="also write matched frames as a structure trajectory per temp")
@@ -107,6 +110,25 @@ def main():
     ref_std = (ref_latents - mean) / std
     tree = cKDTree(ref_std)
 
+    # what space are the generated samples in? TM records the mean/std it
+    # z-scored its training latents with.
+    tm_mean, tm_std = mean, std
+    if a.metadata:
+        import torch
+        _md = torch.load(a.metadata, weights_only=False, map_location="cpu")
+        tm_mean = np.asarray(_md["latent_mean"], dtype=float)
+        tm_std = np.asarray(_md["latent_std"], dtype=float)
+        _dm = np.abs(tm_mean - mean) / np.where(std == 0, 1.0, std)
+        _ds = np.abs(tm_std - std) / np.where(std == 0, 1.0, std)
+        if _dm.max() > 0.05 or _ds.max() > 0.05:
+            print("[backmap] WARNING: the reference does not match what TM trained on")
+            print(f"[backmap]   TM        mean {tm_mean} std {tm_std}")
+            print(f"[backmap]   reference mean {mean} std {std}")
+            print("[backmap]   was training.pkl rebuilt with different settings?")
+    else:
+        print("[backmap] no --metadata given; assuming the reference statistics "
+              "match what TM trained on")
+
     generated = load_generated(a.samples_dir)
     print(f"[backmap] {len(generated)} generation temps; "
           f"reference {len(ref_latents)} frames; cutoff {max_dist}")
@@ -116,7 +138,10 @@ def main():
     emit = defaultdict(list)   # temp -> list of pooled frame indices (for structures)
     for temp in sorted(generated):
         g = generated[temp]
-        g_std = (g - mean) / std                 # generated are standardized the same way
+        # TM generates in z-scored latent space, so undo that first; both sides
+        # are then standardized once, by the reference statistics.
+        g_raw = g * tm_std + tm_mean
+        g_std = (g_raw - mean) / std
         dist, idx = tree.query(g_std)
         accept = dist <= max_dist
         sel = idx[accept]
