@@ -41,13 +41,25 @@ stages and shared with module 5. It contains both the CPU featurization tools
 ## Running
 
 ```bash
-./run_module.sh    <run-file>     # AMINO
+amino/run_amino.sh <run-file>     # AMINO
 spib/run_spib.sh   <run-file>     # SPIB
 tm/run_tm.sh       <run-file>     # ThermoMaps training
 ```
 
-The AMINO and SPIB featurization steps run on CPU; SPIB and TM training run on
-GPU (batch scripts are provided in each stage for scheduler submission).
+Each stage takes `--run-id ID`. AMINO and TM run inline by default and take
+`--submit` to run as a batch job instead; SPIB submits by default and takes
+`--prep-only` to stop after writing `config.ini` and the PCA-KMeans labels.
+
+```bash
+amino/run_amino.sh <run-file> --run-id R --submit
+tm/run_tm.sh       <run-file> --run-id R --seed 42 --submit
+```
+
+TM writes to `tm_seed<N>/`, where N is the seed from `--seed` or, failing that,
+from `config/tm.yaml`. Several seeds can therefore be trained against one SPIB
+output without overwriting each other, and module 5 addresses each by seed.
+
+The AMINO featurization runs on CPU; SPIB and TM training run on GPU.
 
 ## Configuration
 

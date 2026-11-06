@@ -43,10 +43,31 @@ build_reference  ->  training.pkl   (MD observables + reaction-coordinate values
 ./run_generation.sh <run-file>                    # full pipeline
 ./run_generation.sh <run-file> --emit-structures  # also write matched frames as trajectories
 ./run_generation.sh <run-file> --skip-reference   # reuse an existing reference
+./run_generation.sh <run-file> --submit           # run as a batch job (GPU)
 ```
 
 Sampling runs on GPU; the reference build and backmapping run on CPU. The module
-uses the `idp-env` environment from module 4.
+uses the `idp-env` environment from module 4. Without `--submit` everything runs
+inline, which on a login node means sampling falls back to CPU and takes several
+hours per temperature.
+
+### Running seeds in parallel
+
+`seeds:` in the config lists every trained TM seed to sample, and the stages run
+in sequence within one job. To spread them across jobs instead, build the shared
+reference once, then submit each seed separately:
+
+```bash
+./run_generation.sh <run-file> --run-id R --reference-only
+./run_generation.sh <run-file> --run-id R --seeds 0   --skip-reference --submit
+./run_generation.sh <run-file> --run-id R --seeds 42  --skip-reference --submit
+./run_generation.sh <run-file> --run-id R --seeds 123 --skip-reference --submit
+```
+
+`--seeds` overrides the config list and takes a space- or comma-separated set,
+so seeds can also be grouped. Each seed reads its own `tm_seed<N>/` model, and
+`sample_tm.py` seeds its sampler from that model's metadata, so the training and
+sampling seeds stay locked together.
 
 ## Output format
 
