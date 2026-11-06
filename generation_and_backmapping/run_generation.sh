@@ -1,6 +1,6 @@
 #!/bin/bash
 # generation_and_backmapping/run_generation.sh
-#   ./run_generation.sh <run.yaml> [--run-id ID] [--skip-reference] [--emit-structures]
+#   ./run_generation.sh <run.yaml> [--run-id ID] [--skip-reference] [--emit-structures] [--submit]
 # Pipeline: build training.pkl (MD+SPIB reference) -> TM-sample per seed ->
 # latent-NN backmap per seed -> idpanneal_<seed>.pkl (format 2).
 set -euo pipefail
@@ -19,16 +19,17 @@ HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/generation.yaml"
 ensure_config "$CFG"
 
-RUN_YAML=""; CLI_RUN_ID=""; SKIP_REF=0; EMIT=""
+RUN_YAML=""; CLI_RUN_ID=""; SKIP_REF=0; EMIT=""; SUBMIT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id) CLI_RUN_ID="$2"; shift 2 ;;
     --skip-reference) SKIP_REF=1; shift ;;
     --emit-structures) EMIT="--emit-structures"; shift ;;
+    --submit) SUBMIT=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: run_generation.sh <run.yaml> [--run-id ID] [--skip-reference] [--emit-structures]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: run_generation.sh <run.yaml> [--run-id ID] [--skip-reference] [--emit-structures] [--submit]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
@@ -39,6 +40,17 @@ OUT="$BASE/generation_and_backmapping"
 mkdir -p "$OUT"
 record_config "$CFG" "$OUT/generation.used.yaml"
 record_config "$RUN_YAML" "$BASE/run.used.yaml"
+
+if [ "$SUBMIT" = "1" ]; then
+  # generation.sl re-invokes this script inside the job; forward the flags but
+  # NOT --submit, so the in-job call runs inline instead of submitting again.
+  SKIPFLAG=""; [ "$SKIP_REF" = "1" ] && SKIPFLAG="--skip-reference"
+  ( cd "$OUT" && sbatch --export=ALL,IDPANNEAL_ROOT="$FRAMEWORK" \
+      "$MODULE/generation.sl" "$RUN_YAML" --run-id "$RUN_ID" $SKIPFLAG $EMIT )
+  echo "=== generation submitted; results -> $OUT ==="
+  echo "    log: $OUT/slurm.out"
+  exit 0
+fi
 echo "=== generation+backmapping: $NAME / $RUN_ID ==="
 
 y () { "$MM" run -p "$ENV" python -c "import yaml;v=yaml.safe_load(open('$CFG')).get('$1','');print(v if not isinstance(v,list) else ' '.join(map(str,v)))"; }
