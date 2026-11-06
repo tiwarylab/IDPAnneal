@@ -12,7 +12,9 @@ traj_name: "traj_joined.nc"     # joined production trajectory (module 3
 topology: "start_sys.pdb"       # topology; legacy=rep-level (rep_<i>/<topology>), framework=per-T
 md_selection: "not water"       # subset the topology to match the stripped .nc atom count
 protein_selection: "protein"    # atoms kept for rg/dssp/e2e
+rg_atoms: all                   # all | CA (module 2 reports CA-only Rg)
 keep_frames: 4000               # cap per traj to align with SPIB (200 ns); null = all
+# skip_frames: 4000             # drop leading frames; with --validation, the held-out tail
 # reference_out: .../training.pkl   # default: <spib_dir>/training.pkl
 
 # --- generation (sample_tm) ---
@@ -25,7 +27,7 @@ control_strength: 1.0
 sample_pressures: [0]
 
 # --- backmapping ---
-backmap_max_distance: 0.5       # latent-space acceptance cutoff (standardized units)
+backmap_max_distance: 0.05      # latent-space acceptance cutoff, in units of the reference latent std
 emit_structures: false          # also write matched frames as a trajectory per temp
 
 # --- validation.pkl (build_reference --project-spib) ---
