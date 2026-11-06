@@ -35,10 +35,10 @@ RUN_YAML="$(readlink -f "$RUN_YAML")"
 read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 SPIB_DIR="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/spib"
-OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/tm"
-# a seed given on the command line gets its own output dir, so runs with
-# different seeds share one SPIB input without overwriting each other
-[ -n "$CLI_SEED" ] && OUT="${OUT}_seed${CLI_SEED}"
+# resolve the seed first: the output dir always carries it, so runs with
+# different seeds share one SPIB input and module 5 can address each model
+SEED="${CLI_SEED:-$("$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$CFG')).get('seed',42))")}"
+OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/tm_seed${SEED}"
 MANIFEST="$SPIB_DIR/tm_manifest.json"
 [ -d "$SPIB_DIR" ] || { echo "ERROR: no SPIB output at $SPIB_DIR (run SPIB first)"; exit 1; }
 [ -f "$MANIFEST" ] || { echo "ERROR: no tm_manifest.json at $MANIFEST (re-run SPIB prep)"; exit 1; }
@@ -63,8 +63,8 @@ PREFIX="$(y file_prefix)"; SUFFIX="$(y file_suffix)"
 STMIN="$(y scaled_temperature_min)"; STMAX="$(y scaled_temperature_max)"
 PERTURB="$(y perturb_scale)"; EPOCHS="$(y epochs)"; BS="$(y train_batch_size)"
 LR="$(y learning_rate)"; MD="$(y model_dim)"; NR="$(y num_resolutions)"
-DT="$(y diffusion_timesteps)"; SEED="$(y seed)"; CKID="$(y checkpoint_id)"; CKINT="$(y checkpoint_interval)"
-[ -n "$CLI_SEED" ] && SEED="$CLI_SEED"        # --seed wins over the config
+DT="$(y diffusion_timesteps)"; CKID="$(y checkpoint_id)"; CKINT="$(y checkpoint_interval)"
+# SEED was resolved above (CLI over config) and is already baked into $OUT
 echo "    seed=$SEED  ->  $OUT"
 STRICT=""; [ "$(y strict)" = "False" ] && STRICT="--no-strict"   # default strict=true
 

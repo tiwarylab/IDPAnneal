@@ -34,7 +34,6 @@ read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAM
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 BASE="$RUNS/$NAME/$RUN_ID"
 SPIB_DIR="$BASE/learning_thermodynamics/spib"
-TM_DIR="$BASE/learning_thermodynamics/tm"
 MD_ROOT="$BASE/multitemp_aamd"
 OUT="$BASE/generation_and_backmapping"
 mkdir -p "$OUT"
@@ -65,6 +64,10 @@ export PYTHONPATH="$TMPKG/src"
 export TM_PKG_DIR="$TMPKG"
 for SEED in $SEEDS; do
   echo "--- seed $SEED ---"
+  # each trained seed has its own model dir; sample_tm.py then seeds its RNG
+  # from that model's metadata, so training and sampling seeds stay locked
+  TM_DIR="$BASE/learning_thermodynamics/tm_seed${SEED}"
+  [ -d "$TM_DIR" ] || { echo "ERROR: no trained model at $TM_DIR (run TM with --seed $SEED)"; exit 1; }
   SAMP="$OUT/samples_seed${SEED}"
   "$MM" run -p "$ENV" python "$MODULE/sample_tm.py" \
     --metadata "$TM_DIR/outputs/training/run_metadata.pt" \
