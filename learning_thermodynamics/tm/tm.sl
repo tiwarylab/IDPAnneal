@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=tm_train
-#SBATCH --partition=scavenger
-#SBATCH --qos=scavenger
+#SBATCH --partition=beacon
+#SBATCH --qos=default
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH --gres=gpu:nvidia_l40s:1
