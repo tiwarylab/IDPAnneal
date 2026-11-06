@@ -9,7 +9,7 @@
 #SBATCH --output=slurm.out
 #SBATCH --error=slurm.err
 # ThermoMaps training on the SPIB IB-space representations. Submit with the run
-# file path as $1 (passed through to run_tm.sh).
+# file path as $1, plus any further args (all passed to run_tm.sh).
 set -uo pipefail
 export PYTHONUNBUFFERED=1
 # locate this stage's run script relative to the submitted template copy, or via
@@ -18,6 +18,6 @@ TM_DIR="${IDPANNEAL_ROOT:+$IDPANNEAL_ROOT/learning_thermodynamics/tm}"
 TM_DIR="${TM_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
-RUNFILE="${1:?pass the run.yaml path}"
-bash "$TM_DIR/run_tm.sh" "$RUNFILE"
+[ $# -ge 1 ] || { echo "pass the run.yaml path (plus any --run-id)"; exit 1; }
+bash "$TM_DIR/run_tm.sh" "$@"
 echo "=== tm.sl done ==="

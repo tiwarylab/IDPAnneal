@@ -1,6 +1,6 @@
 #!/bin/bash
 # tm/run_tm.sh  (TRAINING only; generation is module 5)
-#   ./run_tm.sh <run.yaml> [--run-id ID]
+#   ./run_tm.sh <run.yaml> [--run-id ID] [--submit]
 # Trains the ThermoMaps diffusion model on the SPIB IB-space representations,
 # using the SPIB tm_manifest.json as the explicit file->temperature contract.
 # Writes the trained model + run_metadata.pt (the module-4 -> module-5 handoff).
@@ -19,14 +19,15 @@ HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/tm.yaml"
 ensure_config "$CFG"
 
-RUN_YAML=""; CLI_RUN_ID=""
+RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id) CLI_RUN_ID="$2"; shift 2 ;;
+    --submit) SUBMIT=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: run_tm.sh <run.yaml> [--run-id ID]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: run_tm.sh <run.yaml> [--run-id ID] [--submit]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 [ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $RUN_YAML"; exit 1; }
 
@@ -40,6 +41,16 @@ MANIFEST="$SPIB_DIR/tm_manifest.json"
 mkdir -p "$OUT/models" "$OUT/outputs/training"
 record_config "$CFG" "$OUT/tm.used.yaml"
 record_config "$RUN_YAML" "$RUNS/$NAME/$RUN_ID/run.used.yaml"
+
+if [ "$SUBMIT" = "1" ]; then
+  # tm.sl re-invokes this script inside the job; pass the run id through but
+  # NOT --submit, so the in-job call runs inline instead of submitting again.
+  ( cd "$OUT" && sbatch --export=ALL,IDPANNEAL_ROOT="$FRAMEWORK" \
+      "$MODULE/tm/tm.sl" "$RUN_YAML" --run-id "$RUN_ID" )
+  echo "=== TM submitted; results -> $OUT ==="
+  echo "    log: $OUT/slurm.out"
+  exit 0
+fi
 echo "=== TM training: $NAME / $RUN_ID ==="
 
 # read YAML params
