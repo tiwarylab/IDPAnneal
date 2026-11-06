@@ -1,6 +1,7 @@
 #!/bin/bash
 # generation_and_backmapping/run_generation.sh
-#   ./run_generation.sh <run.yaml> [--run-id ID] [--skip-reference] [--emit-structures] [--submit]
+#   ./run_generation.sh <run.yaml> [--run-id ID] [--seeds "0 42"] [--reference-only]
+#                       [--skip-reference] [--emit-structures] [--submit]
 # Pipeline: build training.pkl (MD+SPIB reference) -> TM-sample per seed ->
 # latent-NN backmap per seed -> idpanneal_<seed>.pkl (format 2).
 set -euo pipefail
@@ -19,17 +20,19 @@ HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 CFG="$MODULE/config/generation.yaml"
 ensure_config "$CFG"
 
-RUN_YAML=""; CLI_RUN_ID=""; SKIP_REF=0; EMIT=""; SUBMIT=0
+RUN_YAML=""; CLI_RUN_ID=""; SKIP_REF=0; EMIT=""; SUBMIT=0; CLI_SEEDS=""; REF_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id) CLI_RUN_ID="$2"; shift 2 ;;
     --skip-reference) SKIP_REF=1; shift ;;
     --emit-structures) EMIT="--emit-structures"; shift ;;
     --submit) SUBMIT=1; shift ;;
+    --seeds) CLI_SEEDS="$(echo "$2" | tr ',' ' ')"; shift 2 ;;
+    --reference-only) REF_ONLY=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: run_generation.sh <run.yaml> [--run-id ID] [--skip-reference] [--emit-structures] [--submit]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: run_generation.sh <run.yaml> [--run-id ID] [--seeds \"0 42\"] [--reference-only] [--skip-reference] [--emit-structures] [--submit]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
@@ -45,8 +48,10 @@ if [ "$SUBMIT" = "1" ]; then
   # generation.sl re-invokes this script inside the job; forward the flags but
   # NOT --submit, so the in-job call runs inline instead of submitting again.
   SKIPFLAG=""; [ "$SKIP_REF" = "1" ] && SKIPFLAG="--skip-reference"
-  ( cd "$OUT" && sbatch --export=ALL,IDPANNEAL_ROOT="$FRAMEWORK" \
-      "$MODULE/generation.sl" "$RUN_YAML" --run-id "$RUN_ID" $SKIPFLAG $EMIT )
+  SEEDFLAG=""; [ -n "$CLI_SEEDS" ] && SEEDFLAG="--seeds \"$CLI_SEEDS\""
+  REFFLAG="";  [ "$REF_ONLY" = "1" ] && REFFLAG="--reference-only"
+  ( cd "$OUT" && eval sbatch --export=ALL,IDPANNEAL_ROOT="$FRAMEWORK" \
+      "$MODULE/generation.sl" "$RUN_YAML" --run-id "$RUN_ID" $SKIPFLAG $SEEDFLAG $REFFLAG $EMIT )
   echo "=== generation submitted; results -> $OUT ==="
   echo "    log: $OUT/slurm.out"
   exit 0
@@ -64,8 +69,16 @@ else
   echo "[skip] reference build (using existing $REF)"
 fi
 
+if [ "$REF_ONLY" = "1" ]; then
+  echo "=== reference only -> $REF ==="
+  echo "    now submit the seeds, e.g.:  --seeds 0 --skip-reference --submit"
+  exit 0
+fi
+
 # 2+3) per seed: sample then backmap
 SEEDS="$(y seeds)"; [ -n "$SEEDS" ] || SEEDS=42
+[ -n "$CLI_SEEDS" ] && SEEDS="$CLI_SEEDS"     # --seeds wins over the config
+echo "    seeds: $SEEDS"
 NSAMP="$(y num_samples)"; SBS="$(y sample_batch_size)"; CS="$(y control_strength)"
 STEMPS="$(y sample_temperatures)"; SPRESS="$(y sample_pressures)"
 # default sample temps = the SPIB/MD training temps (from tm_manifest) if not set

@@ -6,8 +6,8 @@
 #SBATCH -n 4
 #SBATCH --gres=gpu:nvidia_l40s:1
 #SBATCH --time=0-11:59:59
-#SBATCH --output=slurm.out
-#SBATCH --error=slurm.err
+#SBATCH --output=slurm_%j.out
+#SBATCH --error=slurm_%j.err
 # TM generation + backmapping. Sampling uses the GPU; reference build + backmap
 # are CPU but run here too for a single-job pipeline. Pass run.yaml as $1.
 set -uo pipefail
