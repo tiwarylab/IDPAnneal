@@ -23,7 +23,7 @@ for ff in ../*.ff; do [ -e "$ff" ] && ln -sfn "$ff" "$(basename "$ff")"; done   
 REPDIR="$(cd .. && pwd)"; [ "$REPDIR" = "$PWD" ] && { echo "ERROR: self-link refused"; exit 1; }
 for ff in "$REPDIR"/*.ff; do [ -e "$ff" ] && ln -sfn "$ff" "./$(basename "$ff")"; done
 ln -sf "$REPDIR/system.gro" ./system.gro; ln -sf "$REPDIR/system.top" ./system.top
-MAX_RETRIES=10; attempt=0; NAN="Particle coordinate is NaN"
+MAX_RETRIES=10; attempt=0; NAN="is NaN"
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="attempt_${attempt}.err"
     echo "=== restart attempt $attempt/$MAX_RETRIES: $(date) ==="
