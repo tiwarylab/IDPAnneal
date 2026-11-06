@@ -38,6 +38,7 @@ OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/spib"
 [ -d "$AMINO_DIR" ] || { echo "ERROR: no AMINO output at $AMINO_DIR (run AMINO stage first)"; exit 1; }
 mkdir -p "$OUT"
 record_config "$CFG" "$OUT/spib.used.yaml"
+record_config "$RUN_YAML" "$RUNS/$NAME/$RUN_ID/run.used.yaml"
 echo "=== SPIB: $NAME / $RUN_ID ==="
 
 # 1) prep: labels + config.ini (override config's dirs with the schema paths)

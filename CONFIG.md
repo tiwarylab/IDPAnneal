@@ -16,6 +16,7 @@ Each module config exists in three forms:
 | `config/X.default.yaml` | yes | reference values; never edited in place |
 | `config/X.yaml` | no (gitignored) | your working copy — edit this one |
 | `<stage output>/X.used.yaml` | n/a | copy of the config that produced that output |
+| `runs/<sys>/<rid>/run.used.yaml` | n/a | copy of the run file that produced that run |
 
 The working copy is created from the default the first time a module runs, so a
 fresh clone needs no setup step. Because it is gitignored, tuning a config for

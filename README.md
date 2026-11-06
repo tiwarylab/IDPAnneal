@@ -225,6 +225,25 @@ previous module's output.
 pick up runs that died, and it skips anything finished or already queued. It
 requires `setup.sh` and the prep array to have run first.
 
+### What a run directory records
+
+Alongside its outputs, each run keeps a copy of what produced it:
+
+```
+runs/MyProtein/<run_id>/
+├── run.used.yaml                  the run file this run was launched with
+├── conformation_pool/
+│   ├── colabfold.used.yaml        the configs that stage read
+│   └── calvados.used.yaml
+├── clustering/
+│   └── clustering.used.yaml
+└── ...
+```
+
+These are written automatically. Because `--run-id` overrides the run file's
+own `run_id:`, and because configs are per-user working copies, the settings
+behind a result are not otherwise recoverable from the run directory alone.
+
 Each module's README documents its specific inputs, outputs, configuration, and
 batch-submission script. All configuration keys are described in
 [`CONFIG.md`](CONFIG.md).

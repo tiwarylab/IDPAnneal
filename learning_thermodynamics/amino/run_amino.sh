@@ -36,6 +36,7 @@ OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/amino"
 [ -d "$MT" ] || { echo "ERROR: no multitemp_aamd at $MT (run module 3 first)"; exit 1; }
 mkdir -p "$OUT"
 record_config "$CFG" "$OUT/amino.used.yaml"
+record_config "$RUN_YAML" "$RUNS/$NAME/$RUN_ID/run.used.yaml"
 echo "=== learning_thermodynamics/amino: $NAME / $RUN_ID ==="
 
 if [ "$SUBMIT" = "1" ]; then

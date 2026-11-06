@@ -39,6 +39,7 @@ MD_ROOT="$BASE/multitemp_aamd"
 OUT="$BASE/generation_and_backmapping"
 mkdir -p "$OUT"
 record_config "$CFG" "$OUT/generation.used.yaml"
+record_config "$RUN_YAML" "$BASE/run.used.yaml"
 echo "=== generation+backmapping: $NAME / $RUN_ID ==="
 
 y () { "$MM" run -p "$ENV" python -c "import yaml;v=yaml.safe_load(open('$CFG')).get('$1','');print(v if not isinstance(v,list) else ' '.join(map(str,v)))"; }

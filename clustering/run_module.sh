@@ -46,6 +46,7 @@ echo "=== clustering: $NAME / $RUN_ID  cgmd=$CGMD ==="
 
 if [ "$("$MM" run -p "$ENV" python "$HELPER" check-collision "$OUT" $FORCEFLAG)" = "stop" ]; then exit 0; fi
 record_config "$CFG" "$OUT/clustering.used.yaml"
+record_config "$RUN_YAML" "$RUN_ROOT/run.used.yaml"
 CGMD_SUB="${CGMD:-calvados}"
 "$MM" run -p "$ENV" python "$MODULE/cluster.py" \
   --cp-dir "$CP_DIR" --out-dir "$OUT" --cgmd "$CGMD_SUB" --config "$CFG"
