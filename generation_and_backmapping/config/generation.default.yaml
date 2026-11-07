@@ -7,7 +7,8 @@
 
 # --- reference (training.pkl) build ---
 md_layout: framework            # framework (rep_<i>/T_<T>/) | legacy (rep_<i>/openmm_<T>/)
-traj_name: "traj_joined.nc"     # joined production trajectory (module 3
+traj_name: "traj_train.nc"      # the training window; --validation uses
+validation_traj_name: "traj_joined.nc"   # this instead (module 3
                                 # join_trajectories.sh); falls back to raw traj*.nc
 topology: "start_sys.pdb"       # topology; legacy=rep-level (rep_<i>/<topology>), framework=per-T
 md_selection: "not water"       # subset the topology to match the stripped .nc atom count

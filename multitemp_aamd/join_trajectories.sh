@@ -17,22 +17,36 @@ MM="$MAMBA_BIN"
 ENV="$MODULE/tools/omm-env"           # has mdtraj + netcdf
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
 
-RUN_YAML=""; CLI_RUN_ID=""; FORCE=0
+RUN_YAML=""; CLI_RUN_ID=""; FORCE=0; OUTNAME=""; MAXNS=""; TRAIN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id) CLI_RUN_ID="$2"; shift 2 ;;
     --force) FORCE=1; shift ;;
+    --output) OUTNAME="$2"; shift 2 ;;
+    --max-ns) MAXNS="$2"; shift 2 ;;
+    --train) TRAIN=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: join_trajectories.sh <run.yaml> [--run-id ID] [--force]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: join_trajectories.sh <run.yaml> [--run-id ID] [--force]"
+                              echo "       [--train | --output NAME --max-ns N]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML" 2>/dev/null) || \
   NAME="$("$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$RUN_YAML'))['name'])")"
 RUN_ID="${CLI_RUN_ID:-default}"
 BASE="$RUNS/$NAME/$RUN_ID/multitemp_aamd"
 [ -d "$BASE" ] || { echo "ERROR: no campaign at $BASE"; exit 1; }
-echo "=== join trajectories: $NAME / $RUN_ID ==="
+# --train: the training window as its own file, cut at train_ns
+if [ "$TRAIN" = "1" ]; then
+  OUTNAME="${OUTNAME:-traj_train.nc}"
+  if [ -z "$MAXNS" ]; then
+    MAXNS="$("$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$MODULE/config/sim.yaml')).get('train_ns',''))" 2>/dev/null)"
+  fi
+  [ -n "$MAXNS" ] || { echo "ERROR: --train needs train_ns in sim.yaml or --max-ns"; exit 1; }
+fi
+OUTNAME="${OUTNAME:-traj_joined.nc}"
+MAXFLAG=""; [ -n "$MAXNS" ] && MAXFLAG="--max-ns $MAXNS"
+echo "=== join trajectories: $NAME / $RUN_ID -> $OUTNAME${MAXNS:+ (first $MAXNS ns)} ==="
 
 joined=0; skipped=0
 for rep in "$BASE"/rep_*/; do
@@ -46,9 +60,9 @@ for rep in "$BASE"/rep_*/; do
       echo "  rep_$i T_$T: not finished -> skip (use --force to join anyway)"; skipped=$((skipped+1)); continue
     fi
     "$MM" run -p "$ENV" python "$MODULE/join_traj.py" \
-      --dir "$td" --topology "$TOP" --selection "not water" -o traj_joined.nc \
+      --dir "$td" --topology "$TOP" --selection "not water" -o "$OUTNAME" $MAXFLAG \
       && joined=$((joined+1)) || { echo "  rep_$i T_$T: join failed"; }
   done
 done
 echo "=== done: $joined joined, $skipped skipped ==="
-echo "    Downstream (AMINO, build_reference) reads traj_joined.nc."
+echo "    AMINO and training.pkl read traj_train.nc; validation.pkl reads traj_joined.nc."

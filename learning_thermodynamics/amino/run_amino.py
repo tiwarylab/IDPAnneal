@@ -48,8 +48,12 @@ def discover(mt_dir, traj_glob, temp_glob="T_*"):
                 continue
             trajs = sorted(glob.glob(os.path.join(td, traj_glob)))
             if not trajs:
-                # fallback: raw production segments (pre-join / legacy single-file)
+                # raw segments only as a legacy fallback: after an extension they
+                # hold more than the training window, so warn loudly
                 trajs = sorted(glob.glob(os.path.join(td, "traj[1-9]*.nc")))
+                if trajs:
+                    print(f"[discover] WARNING {td}: no {traj_glob}, using raw "
+                          f"segments -- run join_trajectories.sh --train")
             if trajs:
                 out.setdefault(T, {})[i] = (rep, trajs)
     return out

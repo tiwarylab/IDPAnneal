@@ -53,18 +53,18 @@ fi
 
 # 2) production with NaN auto-restart
 MAX_RETRIES=10; attempt=0; NAN="is NaN"
-while [ ! -f extension.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
+while [ ! -f __EXTMARK__ ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="ext_attempt_${attempt}.err"
     echo "=== production attempt $attempt/$MAX_RETRIES: $(date) ==="
     export SAVE_WATER_DCD=__SAVE_WATER_DCD__ SAVE_WATER_DCD_NS=__WATER_DCD_NS__ SAVE_XML_STATE=__SAVE_XML_STATE__
     "$MM" run -p "$OMMENV" python __OMMDIR__/run_production.py -f system -t "$PROD" -temp "$TEMP" \
-        -restart_type checkpoint --finished-marker extension.finished 2> >(tee "$err" >&2)
+        -restart_type checkpoint --finished-marker __EXTMARK__ 2> >(tee "$err" >&2)
     code=$?
-    [ -f extension.finished ] && { echo "finished on attempt $attempt"; break; }
+    [ -f __EXTMARK__ ] && { echo "finished on attempt $attempt"; break; }
     if grep -q "$NAN" "$err"; then
         echo "NaN on attempt $attempt (code $code); restarting from state_latest.chk"; sleep 10; continue
     else
         echo "stopped for non-NaN reason (code $code); see $err"; exit $code
     fi
 done
-[ -f extension.finished ] || { echo "did not finish after $attempt attempt(s)"; exit 1; }
+[ -f __EXTMARK__ ] || { echo "did not finish after $attempt attempt(s)"; exit 1; }

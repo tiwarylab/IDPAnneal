@@ -189,7 +189,9 @@ def main():
     layout = cfg.get("md_layout", "framework")
     top_selection = cfg.get("md_selection", "not water")    # subset topology to match stripped traj
     prot_selection = cfg.get("protein_selection", "protein")
-    traj_name = cfg.get("traj_name", "traj_joined.nc")
+    traj_name = cfg.get("traj_name", "traj_train.nc")
+    if a.validation:
+        traj_name = cfg.get("validation_traj_name", "traj_joined.nc")
     top_name = cfg.get("topology", "start_sys.pdb")
     keep_frames = cfg.get("keep_frames")                    # cap per traj (align w/ SPIB)
     if a.validation:

@@ -87,7 +87,8 @@ sim.reporters.append(
 
 # saving the whole system usning DCDReporter from OMM
 freq_save = 250000  # 250k x 4fs = 1000 ps = 1ns
-sim.reporters.append(app.DCDReporter('traj0.dcd', freq_save))
+# no full-system DCD: the protein-only .nc is what gets read, and the
+# DCD was ~13 MB per directory that nothing used
 
 # using NetCDFReporter from mdtraj to select a subset of the system to write into the trajectory
 # freq_save2nc = 50000    # 50k x 4fs = 200 ps

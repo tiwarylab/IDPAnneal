@@ -42,6 +42,9 @@ def main():
     ap.add_argument("--selection", default="not water",
                     help="topology subset matching the .nc atoms (default: not water)")
     ap.add_argument("-o", "--output", default="traj_joined.nc")
+    ap.add_argument("--max-ns", type=float, default=None,
+                    help="keep only the first N ns of production "
+                         "(measured from the first production frame)")
     ap.add_argument("--frame-ps", type=float, default=50.0,
                     help="nc frame interval (ps) for gap tolerance (default 50)")
     a = ap.parse_args()
@@ -92,6 +95,15 @@ def main():
         print(f"[join] no frames remain in {a.dir}"); sys.exit(1)
 
     joined = md.join(slices, discard_overlapping_frames=False)
+    if a.max_ns is not None:
+        rel = joined.time - joined.time[0]
+        keep = rel < a.max_ns * 1000.0
+        if not keep.any():
+            print(f'[join] nothing within {a.max_ns} ns in {a.dir}'); sys.exit(1)
+        if not keep.all():
+            print(f'[join] cut to the first {a.max_ns} ns: '
+                  f'{int(keep.sum())}/{joined.n_frames} frames')
+        joined = joined[keep]
     joined.save_netcdf(out_file)
     total_kept = joined.n_frames
     span_ns = (joined.time[-1] - joined.time[0]) / 1000.0

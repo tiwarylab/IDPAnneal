@@ -63,7 +63,9 @@ RUNNING="$(squeue -u "$USER" -h -o '%j' 2>/dev/null || true)"
 
 MARKER="simulation.finished"; SCRIPT="production.sl"; PREFIX="aamd"; CNTF=".resubmit_count"
 if [ "$EXTEND" = "1" ]; then
-  MARKER="extension.finished"; SCRIPT="extend.sl"; PREFIX="ext"; CNTF=".extend_count"
+  TOTAL="$(ycfg total_ns)"; [ -n "$TOTAL" ] || TOTAL="unknown"
+  MARKER="extension_${TOTAL}.finished"; SCRIPT="extend.sl"; PREFIX="ext"
+  CNTF=".extend_count_${TOTAL}"
 fi
 echo "=== ${EXTEND/1/extension }campaign${EXTEND:+}: $NAME / $RUN_ID  (${#REPS[@]} centers x $(wc -w <<<"$TEMPS") temps) ==="
 n_done=0; n_run=0; n_sub=0; n_block=0

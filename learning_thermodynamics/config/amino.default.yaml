@@ -12,7 +12,7 @@
 # --- data layout ---
 temp_glob: "T_*"                 # new module 3: "T_*" ; older data: "openmm_*"
 topology: system.gro             # per-rep topology (older data: start_sys.pdb)
-traj_glob: "traj_joined.nc"      # joined production trajectory (from module 3
+traj_glob: "traj_train.nc"       # the training window (module 3 join_trajectories.sh --train
                                  # join_trajectories.sh). Falls back to the raw
                                  # traj[1-9]*.nc segments if no joined file is present.
 selection: "not water"           # mdtraj selection matching the .nc atoms

@@ -18,9 +18,10 @@ water_select: tip4p2005s
 
 # --- OpenMM equilibration + production ---
 equil_ns: 10                 # equilibration length (ns)
-prod_ns: 200                 # production length (ns)
-walltime: "23:59:59"         # SLURM wall time per production job; raise it with prod_ns
-extend_ns: 1000              # extension target (ns) for launch_campaign.sh --extend
+train_ns: 200                # training target (ns), measured from the start of production
+walltime: "23:59:59"         # SLURM wall time per production job; raise it with train_ns
+total_ns: 1000               # extension target (ns), also absolute: raise it for each
+                             # staged pass (500, then 1000) and re-run --extend
 extend_walltime: "1-23:59:59"  # wall time per extension job
 temperatures: [280, 300, 340, 380, 420, 460]   # K; one production run per temperature
 
