@@ -10,6 +10,11 @@
 #SBATCH --error=slurm.err
 #SBATCH --mail-type=ALL
 # Resume production from state_latest.chk (NaN auto-restart). TEMP/PROD filled by setup.sh.
+# own micromamba lockfile per job: the default lives on shared storage
+# and dozens of simultaneous jobs contend for it
+export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"
+mkdir -p "$XDG_CACHE_HOME"
+trap 'rm -rf "$XDG_CACHE_HOME"' EXIT
 set -uo pipefail
 MM=__MM__; OMMENV=__OMMENV__          # filled by setup.sh from shared/paths.sh
 export PYTHONUNBUFFERED=1

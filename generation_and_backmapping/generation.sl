@@ -10,6 +10,11 @@
 #SBATCH --error=slurm_%j.err
 # TM generation + backmapping. Sampling uses the GPU; reference build + backmap
 # are CPU but run here too for a single-job pipeline. Pass run.yaml as $1.
+# own micromamba lockfile per job: the default lives on shared storage
+# and dozens of simultaneous jobs contend for it
+export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"
+mkdir -p "$XDG_CACHE_HOME"
+trap 'rm -rf "$XDG_CACHE_HOME"' EXIT
 set -uo pipefail
 export PYTHONUNBUFFERED=1
 # locate this module's run script relative to the submitted template copy, or via

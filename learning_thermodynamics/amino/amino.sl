@@ -10,6 +10,11 @@
 #SBATCH --error=slurm.err
 # AMINO stage (CPU: trajectory I/O, CV pass, distortion matrix, KDE).
 # Placeholders filled by run_amino.sh; submitted from the AMINO output dir.
+# own micromamba lockfile per job: the default lives on shared storage
+# and dozens of simultaneous jobs contend for it
+export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"
+mkdir -p "$XDG_CACHE_HOME"
+trap 'rm -rf "$XDG_CACHE_HOME"' EXIT
 set -uo pipefail
 MM=__MM__; AENV=__AMINO_ENV__
 MT_DIR=__MT_DIR__; OUT_DIR=__OUT_DIR__; CFG=__CFG__

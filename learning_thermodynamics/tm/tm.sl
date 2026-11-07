@@ -10,6 +10,11 @@
 #SBATCH --error=slurm.err
 # ThermoMaps training on the SPIB IB-space representations. Submit with the run
 # file path as $1, plus any further args (all passed to run_tm.sh).
+# own micromamba lockfile per job: the default lives on shared storage
+# and dozens of simultaneous jobs contend for it
+export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"
+mkdir -p "$XDG_CACHE_HOME"
+trap 'rm -rf "$XDG_CACHE_HOME"' EXIT
 set -uo pipefail
 export PYTHONUNBUFFERED=1
 # locate this stage's run script relative to the submitted template copy, or via

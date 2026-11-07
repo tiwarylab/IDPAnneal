@@ -12,6 +12,11 @@
 #SBATCH --mail-type=ALL
 # OpenMM equilibration + production for ONE center at ONE temperature.
 # Reads system.{gro,top} from the parent rep_<i>/ dir. TEMP/PROD/EQUIL filled by setup.sh.
+# own micromamba lockfile per job: the default lives on shared storage
+# and dozens of simultaneous jobs contend for it
+export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"
+mkdir -p "$XDG_CACHE_HOME"
+trap 'rm -rf "$XDG_CACHE_HOME"' EXIT
 set -uo pipefail
 MM=__MM__; OMMENV=__OMMENV__          # filled by setup.sh from shared/paths.sh
 export PYTHONUNBUFFERED=1

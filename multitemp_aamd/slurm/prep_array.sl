@@ -10,6 +10,11 @@
 #SBATCH --output=prep_%A_%a.out
 #SBATCH --error=prep_%A_%a.err
 # GROMACS system prep, one center per array task (CPU; no GPU needed).
+# own micromamba lockfile per job: the default lives on shared storage
+# and dozens of simultaneous jobs contend for it
+export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"
+mkdir -p "$XDG_CACHE_HOME"
+trap 'rm -rf "$XDG_CACHE_HOME"' EXIT
 set -euo pipefail
 OUT="__OUT__"; MODULE="__MODULE__"; MM="__MM__"; GMXENV="__GMXENV__"
 FFDIR="__FFDIR__"; MDPDIR="__MDPDIR__"
