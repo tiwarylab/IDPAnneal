@@ -30,8 +30,8 @@ import matplotlib.pyplot as plt
 def find_prefix(spib_dir, dt_select=None, beta_select=None):
     """Find the SPIB output prefix (Unweighted_d=..._learn=..._) in spib_dir.
 
-    A parameter scan (dt = [20, 60, 100]) writes every run into this one
-    directory, so dt_select picks the prefix carrying t=<dt_select>."""
+    A parameter scan writes every run into this one directory, so dt_select
+    picks the prefix carrying t=<dt_select>."""
     hits = sorted(glob.glob(os.path.join(spib_dir, "*_z_mean_encoder_weight0.npy")))
     if not hits:
         raise FileNotFoundError(f"no SPIB output (*_z_mean_encoder_weight0.npy) in {spib_dir}")
@@ -98,8 +98,8 @@ def project_starts(starts_glob, ref_topology, ref_selection, features_pkl,
     """Project start PDBs into the SPIB IB space.
 
     AMINO stored its selected features as atom-index pairs into the reference
-    trajectory subset (ref_topology + ref_selection, e.g. start_sys.pdb +
-    'not water'). We map each pair atom -> its order-position among the subset's
+    trajectory subset (ref_topology + ref_selection). We map each pair atom ->
+    its order-position among the subset's
     CA atoms, then compute the same CA-CA distances on each start PDB (which has
     the same CA residues in order), scale with AMINO's min/range, and apply the
     SPIB linear encoder (weight + bias) to get 2D IB coordinates.
@@ -154,21 +154,22 @@ def main():
                     help="lag in frames (for titles; ns = dt*0.05)")
     ap.add_argument("--beta-select", default=None,
                     help="with a beta scan in one SPIB/ dir, analyse this beta; "
-                         "pass it as the filename spells it (1e-05, 0.0001, 0.001). "
-                         "Outputs gain _b<beta>.")
+                         "pass it as the filename spells it (SPIB formats it with "
+                         "%.4f, so 1e-4 is '0.0001'). Outputs gain _b<beta>.")
     ap.add_argument("--dt-select", type=int, default=None,
                     help="with a dt scan in one SPIB/ dir, analyse the run with "
                          "this lag (frames); outputs are suffixed _t<dt>")
     ap.add_argument("--bins", type=int, default=100)
     ap.add_argument("--starts-pdb-glob", default=None,
                     help="glob for start PDBs to project as origins, e.g. "
-                         "'/path/rep_*/start_pro.pdb' (replaces per-traj first frames)")
+                         "'/path/rep_*/system.gro' (replaces per-traj first frames)")
     ap.add_argument("--starts-topology", default=None,
-                    help="reference topology AMINO indexed into (e.g. a rep's start_sys.pdb)")
+                    help="reference topology AMINO indexed into (the same file "
+                         "AMINO's `topology` config key names)")
     ap.add_argument("--starts-selection", default="not water",
                     help="selection AMINO used on the reference topology")
     ap.add_argument("--amino-features", default=None,
-                    help="amino_selected_features.pkl (the 79 pairs)")
+                    help="amino_selected_features.pkl (the AMINO-selected pairs)")
     ap.add_argument("--scaling-dir", default=None,
                     help="dir with min_all.npy / range_all.npy (AMINO output)")
     a = ap.parse_args()
@@ -217,7 +218,7 @@ def main():
             raise SystemExit("ERROR: --starts-pdb-glob needs --starts-topology "
                              "and --amino-features")
         # scaling lives beside the AMINO-selected features (spib_inputs/); default
-        # to that dir so the 79-feature scaling always matches the 79 features.
+        # to that dir so the scaling always matches the selected features.
         scaling_dir = a.scaling_dir or os.path.dirname(os.path.abspath(a.amino_features))
         start_proj = project_starts(a.starts_pdb_glob, a.starts_topology,
                                     a.starts_selection, a.amino_features,
