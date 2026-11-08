@@ -182,6 +182,22 @@ def main():
         print(f"[frames] keep_frames={keep_frames} (= {keep_ns} ns x {frames_per_ns} frames/ns)")
     cv_fpt = cfg.get("cv_frames_per_traj", 1000)
 
+    # Load each trajectory once: the stages below (CV filter, COLVAR write,
+    # correlation pruning, SPIB scaling, SPIB colvars) walk the same 60
+    # trajectories, and re-reading them each time dominated the runtime.
+    _traj_cache = {}
+    _cache_on = bool(cfg.get("cache_trajs", True))
+    def get_traj(i, T):
+        key = (i, T)
+        if _cache_on and key in _traj_cache:
+            return _traj_cache[key]
+        rep_dir, trajs = byT[T][i]
+        t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
+                      keep_frames, stride=1, selection=SELE)
+        if _cache_on:
+            _traj_cache[key] = t
+        return t
+
     # ---- PASS 1: CV-filter using STRIDED frames (cheap) ----
     # stride chosen per-trajectory so each contributes ~cv_fpt frames
     pairs = None
@@ -190,10 +206,8 @@ def main():
         for T in temps:
             if i not in byT[T]:
                 continue
-            rep_dir, trajs = byT[T][i]
             # peek length to pick stride giving ~cv_fpt frames
-            t_full = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
-                               keep_frames, stride=1, selection=SELE)
+            t_full = get_traj(i, T)
             stride = max(1, t_full.n_frames // cv_fpt)
             t = t_full[::stride]
             d, pairs = dist_features(t, atom_type, pairs)
@@ -228,9 +242,7 @@ def main():
         for T in temps:
             if i not in byT[T]:
                 continue
-            rep_dir, trajs = byT[T][i]
-            t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
-                          keep_frames, stride=1, selection=SELE)           # ALL frames
+            t = get_traj(i, T)                                         # ALL frames
             d, _ = dist_features(t, atom_type, sel_pairs)
             scaled = (d - min_all) / range_all
             fn = f"{af}/{i}_{T}.dat"
@@ -257,9 +269,7 @@ def main():
             for T in temps:
                 if i not in byT[T]:
                     continue
-                rep_dir, trajs = byT[T][i]
-                t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
-                              keep_frames, stride=1)
+                t = get_traj(i, T)
                 feats.append(md.compute_distances(t, atom_pairs=amino_pairs))
         feats = np.concatenate(feats)
         C = np.abs(np.corrcoef(feats.T))
@@ -278,9 +288,7 @@ def main():
         for T in temps:
             if i not in byT[T]:
                 continue
-            rep_dir, trajs = byT[T][i]
-            t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
-                          keep_frames, stride=1, selection=SELE)
+            t = get_traj(i, T)
             spib_blocks.append(md.compute_distances(t, atom_pairs=amino_pairs))
     allf = np.concatenate(spib_blocks)
     smin = allf.min(0); smax = allf.max(0); srange = smax - smin; srange[srange == 0] = 1.0
@@ -295,9 +303,7 @@ def main():
         for T in temps:
             if i not in byT[T]:
                 continue
-            rep_dir, trajs = byT[T][i]
-            t = load_traj(rep_dir, trajs, cfg.get("topology", "system.gro"),
-                          keep_frames, stride=1, selection=SELE)
+            t = get_traj(i, T)
             d = md.compute_distances(t, atom_pairs=amino_pairs)
             np.save(f"{spib_dir}/colvar_{i}_{T}.npy", (d - smin) / srange)
     print(f"[spib] wrote {len(reps)*len(temps)} scaled colvar .npy -> {spib_dir}")

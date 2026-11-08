@@ -3,7 +3,7 @@
 #SBATCH --partition=beacon
 #SBATCH --qos=default
 #SBATCH -N 1
-#SBATCH -n 4
+#SBATCH -n 16
 #SBATCH --mem=32gb
 #SBATCH --time=12:00:00
 #SBATCH --output=slurm.out

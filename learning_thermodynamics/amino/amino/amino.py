@@ -12,6 +12,7 @@ https://doi.org/10.1039/C9ME00115H
 from __future__ import annotations
 
 import numpy as np
+import os
 import multiprocessing as mp
 from itertools import combinations_with_replacement
 
@@ -109,7 +110,9 @@ class DistanceMatrix:
         n = len(ops)
 
         pairs = list(combinations_with_replacement(range(n), 2))
-        with mp.Pool(processes=mp.cpu_count()) as p:
+        # cpu_count() is the node's core count, not this job's allocation
+        _ncpu = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else mp.cpu_count()
+        with mp.Pool(processes=_ncpu) as p:
             if verbose:
                 result = p.starmap(self._compute_pair, pairs)
             else:
