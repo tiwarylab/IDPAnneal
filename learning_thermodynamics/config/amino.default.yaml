@@ -36,6 +36,8 @@ cv_target: 500                   # target mode: auto-pick the threshold giving ~
 amino_n: 100                     # max order parameters (user-tunable)
 amino_bins: 50
 amino_kde_bandwidth: 0.02
+amino_from_file: false           # true: parse the written .dat files back
+                                 # instead of using the in-memory arrays
 
 # --- correlation pruning ---
 ignore_correlated_feats: false

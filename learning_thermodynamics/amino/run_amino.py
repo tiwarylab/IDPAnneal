@@ -28,6 +28,7 @@ import mdtraj as md
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from amino import AMINO
+from amino.colvar import Colvar
 
 
 # --------------------------------------------------------------------------- #
@@ -238,6 +239,7 @@ def main():
 
     # ---- write COLVAR .dat over ALL frames (AMINO uses all frames) ----
     colvar_files = []
+    scaled_blocks = []          # the same data AMINO reads, kept in memory
     for i in reps:
         for T in temps:
             if i not in byT[T]:
@@ -245,6 +247,7 @@ def main():
             t = get_traj(i, T)                                         # ALL frames
             d, _ = dist_features(t, atom_type, sel_pairs)
             scaled = (d - min_all) / range_all
+            scaled_blocks.append(scaled)
             fn = f"{af}/{i}_{T}.dat"
             np.savetxt(fn, scaled, fmt="%2.5f",
                        header=f"{' '.join(headers)}", comments="#! FIELDS ")
@@ -252,10 +255,18 @@ def main():
     print(f"[colvar] wrote {len(colvar_files)} COLVAR files (all frames)")
 
     # ---- AMINO (all frames via the COLVAR files) ----
-    amino = AMINO.from_file(colvar_files, n=int(cfg.get("amino_n", 100)),
-                            bins=int(cfg.get("amino_bins", 50)),
-                            kde_bandwidth=float(cfg.get("amino_kde_bandwidth", 0.02)),
-                            verbose=True)
+    _akw = dict(n=int(cfg.get("amino_n", 100)),
+                bins=int(cfg.get("amino_bins", 50)),
+                kde_bandwidth=float(cfg.get("amino_kde_bandwidth", 0.02)),
+                verbose=True)
+    if cfg.get("amino_from_file", False):
+        # parse the .dat files back (the original path, kept for comparison)
+        amino = AMINO.from_file(colvar_files, **_akw)
+    else:
+        # the arrays are already in memory; Colvar._data is (features, frames)
+        amino = AMINO.from_colvar(
+            Colvar(header=headers, data=np.concatenate(scaled_blocks, axis=0).T),
+            **_akw)
     result = amino.result
     print(f"[amino] selected {len(result)} order parameters: {result}")
 

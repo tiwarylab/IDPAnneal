@@ -5,7 +5,7 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH --gres=gpu:nvidia_l40s:1
-#SBATCH --time=0-7:59:59
+#SBATCH --time=1-23:59:59
 #SBATCH --output=slurm.out
 #SBATCH --error=slurm.err
 # Train SPIB on the prepped config.ini. Submit from the SPIB output dir
