@@ -1,10 +1,10 @@
 #!/bin/bash
 #SBATCH --job-name=amino
 #SBATCH --partition=beacon
-#SBATCH --qos=default
+#SBATCH --qos=medium
 #SBATCH -N 1
-#SBATCH -n 16
-#SBATCH --mem=32gb
+#SBATCH -n 8
+#SBATCH --mem=64gb
 #SBATCH --time=12:00:00
 #SBATCH --output=slurm.out
 #SBATCH --error=slurm.err
