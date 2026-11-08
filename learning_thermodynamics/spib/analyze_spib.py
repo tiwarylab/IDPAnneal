@@ -27,11 +27,28 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
-def find_prefix(spib_dir):
-    """Find the SPIB output prefix (Unweighted_d=..._learn=..._) in spib_dir."""
-    hits = glob.glob(os.path.join(spib_dir, "*_z_mean_encoder_weight0.npy"))
+def find_prefix(spib_dir, dt_select=None):
+    """Find the SPIB output prefix (Unweighted_d=..._learn=..._) in spib_dir.
+
+    A parameter scan (dt = [20, 60, 100]) writes every run into this one
+    directory, so dt_select picks the prefix carrying t=<dt_select>."""
+    hits = sorted(glob.glob(os.path.join(spib_dir, "*_z_mean_encoder_weight0.npy")))
     if not hits:
         raise FileNotFoundError(f"no SPIB output (*_z_mean_encoder_weight0.npy) in {spib_dir}")
+    if dt_select is not None:
+        want = f"_t={int(dt_select)}_"
+        picked = [h for h in hits if want in os.path.basename(h)]
+        if not picked:
+            avail = sorted({re.search(r"_t=(\d+)_", os.path.basename(h)).group(1)
+                            for h in hits if re.search(r"_t=(\d+)_", os.path.basename(h))})
+            raise FileNotFoundError(
+                f"no SPIB output for dt={int(dt_select)} in {spib_dir}; have dt={avail}")
+        hits = picked
+    elif len(hits) > 1:
+        found = sorted({re.search(r"_t=(\d+)_", os.path.basename(h)).group(1)
+                        for h in hits if re.search(r"_t=(\d+)_", os.path.basename(h))})
+        print(f"[analyze] WARNING {len(hits)} runs in {spib_dir} (dt={found}); "
+              f"using {os.path.basename(hits[0])} -- pass --dt-select to choose")
     base = os.path.basename(hits[0])
     return os.path.join(spib_dir, base[: -len("z_mean_encoder_weight0.npy")])
 
@@ -126,6 +143,9 @@ def main():
                     help="SPIB output dir (holds SPIB/, pca_labels/, config.ini)")
     ap.add_argument("--dt-frames", type=float, default=100,
                     help="lag in frames (for titles; ns = dt*0.05)")
+    ap.add_argument("--dt-select", type=int, default=None,
+                    help="with a dt scan in one SPIB/ dir, analyse the run with "
+                         "this lag (frames); outputs are suffixed _t<dt>")
     ap.add_argument("--bins", type=int, default=100)
     ap.add_argument("--starts-pdb-glob", default=None,
                     help="glob for start PDBs to project as origins, e.g. "
@@ -143,7 +163,11 @@ def main():
     spib_dir = os.path.join(a.spib_out, "SPIB")
     config_ini = os.path.join(a.spib_out, "config.ini")
     labels_dir = os.path.join(a.spib_out, "pca_labels")
-    prefix = find_prefix(spib_dir)
+    prefix = find_prefix(spib_dir, a.dt_select)
+    # keep each run's figures when several lags share one directory
+    sfx = f"_t{a.dt_select}" if a.dt_select is not None else ""
+    if a.dt_select is not None and a.dt_frames == 100:
+        a.dt_frames = a.dt_select        # titles follow the selected run
     temps = temps_from_config(config_ini)
     n_traj = len(temps)
     dt_ns = a.dt_frames * 0.05
@@ -168,7 +192,7 @@ def main():
     # ---- state count (the stop-line result) ----
     n_spib_labels = int(np.count_nonzero(spib_labels_all.sum(axis=0)))
     print(f"[analyze] Total non-zero states: {n_spib_labels}")
-    with open(os.path.join(a.spib_out, "state_count.txt"), "w") as fh:
+    with open(os.path.join(a.spib_out, f"state_count{sfx}.txt"), "w") as fh:
         fh.write(f"non_zero_states {n_spib_labels}\n")
 
     # ---- project start PDBs into IB space (optional) ----
@@ -212,7 +236,7 @@ def main():
     ax.contour(xe, ye, f.T, colors="w", levels=lvls, linewidths=0.2)
     ax.set_xlabel("$IB_1$"); ax.set_title(f"dt = {dt_ns} ns")
     plt.subplots_adjust(wspace=0.5)
-    plt.savefig(os.path.join(a.spib_out, "ib_space_labels_fe.png"), dpi=200, bbox_inches="tight")
+    plt.savefig(os.path.join(a.spib_out, f"ib_space_labels_fe{sfx}.png"), dpi=200, bbox_inches="tight")
     plt.close()
 
     # ---- plot 2: converged states by actual state id + legend ----
@@ -230,7 +254,7 @@ def main():
         ax.scatter([], [], color=s2c[s], label=f"State {s}")
     ax.legend(title="States", bbox_to_anchor=(1.05, 1), loc="upper left")
     ax.set_xlabel("$IB_1$"); ax.set_ylabel("$IB_2$"); ax.set_title(f"dt = {dt_ns} ns")
-    plt.savefig(os.path.join(a.spib_out, "ib_space_states.png"), dpi=200, bbox_inches="tight")
+    plt.savefig(os.path.join(a.spib_out, f"ib_space_states{sfx}.png"), dpi=200, bbox_inches="tight")
     plt.close()
 
     # ---- plot 3: per-temperature free-energy subplots ----
@@ -258,7 +282,7 @@ def main():
         axes[k // ncol][k % ncol].axis("off")
     fig.suptitle(f"Per-temperature free energy  (dt = {dt_ns} ns)")
     plt.tight_layout()
-    plt.savefig(os.path.join(a.spib_out, "free_energy_per_temp.png"), dpi=200, bbox_inches="tight")
+    plt.savefig(os.path.join(a.spib_out, f"free_energy_per_temp{sfx}.png"), dpi=200, bbox_inches="tight")
     plt.close()
 
     print(f"[analyze] wrote: state_count.txt, ib_space_labels_fe.png, "
