@@ -61,6 +61,16 @@ output without overwriting each other, and module 5 addresses each by seed.
 
 The AMINO featurization runs on CPU; SPIB and TM training run on GPU.
 
+AMINO holds the loaded trajectories in memory (`cache_trajs`), so the passes
+over them — CV filter, COLVAR write, correlation pruning, SPIB scaling, SPIB
+colvars — read from disk once rather than five times. For 60 trajectories of
+4000 frames that is roughly 2 GB; set `cache_trajs: false` if memory is tight,
+at the cost of re-reading on every pass.
+
+The dissimilarity matrix is the bulk of AMINO's runtime and is computed in
+parallel, sized from the job's CPU allocation. `amino.sl` asks for 8 cores on
+the `medium` QOS; `default` caps at 4.
+
 ## Configuration
 
 Each stage has its own config: `config/amino.yaml`, `config/spib.yaml`, and
