@@ -54,7 +54,9 @@ def main():
     sub = nowat_top.select(a.selection)
     nowat_top = nowat_top.subset(sub)
 
-    nc_files = sorted(glob.glob(os.path.join(a.dir, "traj*.nc")), key=parse_index)
+    # traj[0-9]*: skips traj_equil.nc from the staged equilibration, which has
+    # no index to parse (traj0.nc still matches and is dropped below)
+    nc_files = sorted(glob.glob(os.path.join(a.dir, "traj[0-9]*.nc")), key=parse_index)
     if not nc_files:
         print(f"[join] no traj*.nc in {a.dir}"); sys.exit(1)
 
