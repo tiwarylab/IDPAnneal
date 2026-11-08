@@ -27,7 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
-def find_prefix(spib_dir, dt_select=None):
+def find_prefix(spib_dir, dt_select=None, beta_select=None):
     """Find the SPIB output prefix (Unweighted_d=..._learn=..._) in spib_dir.
 
     A parameter scan (dt = [20, 60, 100]) writes every run into this one
@@ -44,11 +44,20 @@ def find_prefix(spib_dir, dt_select=None):
             raise FileNotFoundError(
                 f"no SPIB output for dt={int(dt_select)} in {spib_dir}; have dt={avail}")
         hits = picked
-    elif len(hits) > 1:
+    if beta_select is not None:
+        want = f"_b={beta_select}_"
+        picked = [h for h in hits if want in os.path.basename(h)]
+        if not picked:
+            avail = sorted({re.search(r"_b=([^_]+)_", os.path.basename(h)).group(1)
+                            for h in hits if re.search(r"_b=([^_]+)_", os.path.basename(h))})
+            raise FileNotFoundError(
+                f"no SPIB output for beta={beta_select} in {spib_dir}; have beta={avail}")
+        hits = picked
+    if len(hits) > 1:
         found = sorted({re.search(r"_t=(\d+)_", os.path.basename(h)).group(1)
                         for h in hits if re.search(r"_t=(\d+)_", os.path.basename(h))})
-        print(f"[analyze] WARNING {len(hits)} runs in {spib_dir} (dt={found}); "
-              f"using {os.path.basename(hits[0])} -- pass --dt-select to choose")
+        print(f"[analyze] WARNING {len(hits)} runs match in {spib_dir}; "
+              f"using {os.path.basename(hits[0])} -- pass --dt-select / --beta-select")
     base = os.path.basename(hits[0])
     return os.path.join(spib_dir, base[: -len("z_mean_encoder_weight0.npy")])
 
@@ -143,6 +152,10 @@ def main():
                     help="SPIB output dir (holds SPIB/, pca_labels/, config.ini)")
     ap.add_argument("--dt-frames", type=float, default=100,
                     help="lag in frames (for titles; ns = dt*0.05)")
+    ap.add_argument("--beta-select", default=None,
+                    help="with a beta scan in one SPIB/ dir, analyse this beta; "
+                         "pass it as the filename spells it (1e-05, 0.0001, 0.001). "
+                         "Outputs gain _b<beta>.")
     ap.add_argument("--dt-select", type=int, default=None,
                     help="with a dt scan in one SPIB/ dir, analyse the run with "
                          "this lag (frames); outputs are suffixed _t<dt>")
@@ -163,9 +176,11 @@ def main():
     spib_dir = os.path.join(a.spib_out, "SPIB")
     config_ini = os.path.join(a.spib_out, "config.ini")
     labels_dir = os.path.join(a.spib_out, "pca_labels")
-    prefix = find_prefix(spib_dir, a.dt_select)
+    prefix = find_prefix(spib_dir, a.dt_select, a.beta_select)
     # keep each run's figures when several lags share one directory
     sfx = f"_t{a.dt_select}" if a.dt_select is not None else ""
+    if a.beta_select is not None:
+        sfx += f"_b{a.beta_select}"
     if a.dt_select is not None and a.dt_frames == 100:
         a.dt_frames = a.dt_select        # titles follow the selected run
     temps = temps_from_config(config_ini)
