@@ -12,7 +12,7 @@ md_layout: framework            # framework (rep_<i>/T_<T>/) | legacy (rep_<i>/o
 traj_name: "traj_train.nc"      # the training window; --validation uses
 validation_traj_name: "traj_joined.nc"   # this instead (module 3
                                 # join_trajectories.sh); falls back to raw traj*.nc
-topology: "start_sys.pdb"       # topology; legacy=rep-level (rep_<i>/<topology>), framework=per-T
+topology: "system.gro"          # per-T for framework runs; rep-level for legacy (start_sys.pdb)
 md_selection: "not water"       # subset the topology to match the stripped .nc atom count
 protein_selection: "protein"    # atoms kept for rg/dssp/e2e
 rg_atoms: all                   # all | CA (module 2 reports CA-only Rg)
