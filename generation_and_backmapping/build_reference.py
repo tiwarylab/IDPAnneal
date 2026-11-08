@@ -120,10 +120,27 @@ def load_tm_manifest(spib_dir):
     return data["trajectories"] if isinstance(data, dict) else data
 
 
-def spib_prefix(spib_subdir):
-    hits = glob.glob(os.path.join(spib_subdir, "*_z_mean_encoder_weight0.npy"))
+def spib_prefix(spib_subdir, select=None):
+    """The SPIB output prefix in spib_subdir.
+
+    A lag or beta scan writes every run into this one directory, so `select`
+    (any unique substring of the filename, e.g. "b=0.0001" or "t=60_b=0.0001")
+    names the one to read. Picking the wrong run builds the reference in a
+    different latent space than the model was trained in."""
+    hits = sorted(glob.glob(os.path.join(spib_subdir, "*_z_mean_encoder_weight0.npy")))
     if not hits:
         raise FileNotFoundError(f"no SPIB output in {spib_subdir}")
+    if select:
+        hits = [h for h in hits if select in os.path.basename(h)]
+        if not hits:
+            raise SystemExit(f"ERROR: no SPIB run matching {select!r} in {spib_subdir}")
+    if len(hits) > 1:
+        names = "\n  ".join(os.path.basename(h).replace("_z_mean_encoder_weight0.npy", "")
+                            for h in hits)
+        raise SystemExit(
+            f"ERROR: {len(hits)} SPIB runs in {spib_subdir}:\n  {names}\n"
+            f"Set spib_prefix in the config (or --spib-prefix) to the one the "
+            f"model was trained on, e.g. spib_prefix: \"b=0.0001\"")
     return hits[0][: -len("z_mean_encoder_weight0.npy")]
 
 
@@ -169,6 +186,10 @@ def main():
     ap.add_argument("--spib-dir", default=None, help="SPIB output dir (overrides config)")
     ap.add_argument("--md-root", default=None, help="MD trajectories root (overrides config)")
     ap.add_argument("--out", default=None, help="output training.pkl (overrides config)")
+    ap.add_argument("--spib-prefix", default=None,
+                    help="which SPIB run to read when the dir holds several "
+                         "(any unique substring, e.g. 'b=0.0001'); overrides "
+                         "spib_prefix in the config")
     ap.add_argument("--validation", action="store_true",
                     help="build a validation reference: implies --project-spib and "
                          "keep_frames=null (the whole trajectory). Combine with "
@@ -206,7 +227,8 @@ def main():
     _subset_top_cache = {}
 
     manifest = load_tm_manifest(spib_dir)
-    prefix = spib_prefix(os.path.join(spib_dir, "SPIB"))
+    prefix = spib_prefix(os.path.join(spib_dir, "SPIB"),
+                         a.spib_prefix or cfg.get("spib_prefix"))
     print(f"[ref] {len(manifest)} trajectories; layout={layout}"
           + (f"; skip_frames={skip_frames}" if skip_frames else "")
           + f"; rg_atoms={rg_atoms}"

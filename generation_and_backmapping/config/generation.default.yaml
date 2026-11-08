@@ -2,6 +2,8 @@
 
 # --- inputs (set by run_generation.sh from the run file) ---
 # spib_dir: runs/<system>/<run_id>/learning_thermodynamics/spib   (tm_manifest.json, SPIB/)
+# spib_prefix: "b=0.0001"      # which SPIB run to read when a lag/beta
+#                              # scan left several in spib/SPIB/
 # tm_dir:   runs/<system>/<run_id>/learning_thermodynamics/tm     (models/, run_metadata.pt)
 # md_root:  runs/<system>/<run_id>/multitemp_aamd                 (rep_<i>/T_<T>/)
 
