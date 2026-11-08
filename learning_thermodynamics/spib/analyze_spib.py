@@ -285,8 +285,8 @@ def main():
     plt.savefig(os.path.join(a.spib_out, f"free_energy_per_temp{sfx}.png"), dpi=200, bbox_inches="tight")
     plt.close()
 
-    print(f"[analyze] wrote: state_count.txt, ib_space_labels_fe.png, "
-          f"ib_space_states.png, free_energy_per_temp.png -> {a.spib_out}")
+    print(f"[analyze] wrote: state_count{sfx}.txt, ib_space_labels_fe{sfx}.png, "
+          f"ib_space_states{sfx}.png, free_energy_per_temp{sfx}.png -> {a.spib_out}")
 
 
 if __name__ == "__main__":
