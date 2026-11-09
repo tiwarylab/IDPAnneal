@@ -24,6 +24,10 @@ export PYTHONWARNINGS=ignore
 cd "${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
 
+# refuse a node whose GPU cannot create a context (shared/gpu_probe.sh)
+. __SHAREDDIR__/gpu_probe.sh
+gpu_probe_or_exit "$MM" "$OMMENV" openmm
+
 TEMP=__TEMP__; PROD=__PROD__; EQUIL=__EQUIL__
 
 # link the prepped system from the parent rep dir

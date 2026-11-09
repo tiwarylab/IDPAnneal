@@ -85,11 +85,11 @@ for cc in "${CENTERS[@]}"; do
     ln -sf "$MODULE/forcefields/${FF}.ff" "$td/${FF}.ff"
     # production SLURM with temp + prod length filled in
     OMMENV="$MODULE/tools/omm-env"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/production.sl" > "$td/production.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/restart.sl" > "$td/restart.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__EXTEND__/$EXTEND/g" -e "s/__EXTMARK__/$EXTMARK/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__EXTWALLTIME__|$EXTWALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__EXTEND__/$EXTEND/g" -e "s/__EXTMARK__/$EXTMARK/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__EXTWALLTIME__|$EXTWALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/extend.sl" > "$td/extend.sl"
   done
 done
@@ -97,7 +97,7 @@ done
 # write the prep SLURM array (one array task per center; CPU)
 NMAX=$(( ${#CENTERS[@]} - 1 ))
 sed -e "s|__OUT__|$OUT|g" -e "s|__MODULE__|$MODULE|g" -e "s|__FFDIR__|$MODULE/forcefields|g" \
-    -e "s|__MDPDIR__|$MODULE/gmx/mdp|g" -e "s|__GMXENV__|$GMX_ENV|g" -e "s|__MM__|$MM|g" \
+    -e "s|__MDPDIR__|$MODULE/gmx/mdp|g" -e "s|__GMXENV__|$GMX_ENV|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" \
     -e "s|__FF__|$FF|g" -e "s|__WATER__|$WATER|g" -e "s|__WATERG__|$WATERG|g" \
     -e "s|__SALT__|$SALT|g" -e "s|__BOXD__|$BOXD|g" -e "s|__FFSEL__|$FFSEL|g" -e "s|__WATSEL__|$WATSEL|g" \
     -e "s|__NMAX__|$NMAX|g" \

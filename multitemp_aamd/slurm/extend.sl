@@ -6,6 +6,7 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH --gres=gpu:nvidia_l40s:1
+#SBATCH --exclude=ihccs418,ihccs427   # bad L40S GPUs (remove when fixed)
 #SBATCH --time=__EXTWALLTIME__
 #SBATCH --output=slurm.out
 #SBATCH --error=slurm.err
@@ -25,6 +26,10 @@ export PYTHONUNBUFFERED=1
 export PYTHONWARNINGS=ignore
 cd "${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
+
+# refuse a node whose GPU cannot create a context (shared/gpu_probe.sh)
+. __SHAREDDIR__/gpu_probe.sh
+gpu_probe_or_exit "$MM" "$OMMENV" openmm
 
 TEMP=__TEMP__; PROD=__EXTEND__; EQUIL=__EQUIL__
 
