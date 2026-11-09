@@ -338,10 +338,19 @@ def draw_population_heatmap(ax, cax, S, order, colors, names=None,
             # same continuous ramp that separates 0.01% from 0.1% also
             # separates 87% from 99.9%. It is the natural scale for a
             # fraction, and it needs no hand-placed rungs at either end.
+            # An empty state has population 0, so the transform sees
+            # log(0) -> -inf. That is the right answer and the colour map
+            # draws it as "none"; the warning is noise.
+            def _logit(x):
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    return np.log(x / (1.0 - x))
+
+            def _expit(y):
+                with np.errstate(over="ignore"):
+                    return 1.0 / (1.0 + np.exp(-y))
+
             norm = mpl.colors.FuncNorm(
-                (lambda x: np.log(x / (1.0 - x)),
-                 lambda y: 1.0 / (1.0 + np.exp(-y))),
-                vmin=bands[0], vmax=LOGIT_MAX)
+                (_logit, _expit), vmin=bands[0], vmax=LOGIT_MAX)
         cmap.set_over(band_colors[-1])
     else:
         cmap = mpl.colors.ListedColormap(band_colors)
