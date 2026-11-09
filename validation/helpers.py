@@ -81,3 +81,82 @@ def state_populations(spib_label, states=None):
     if states is None:
         states = np.unique(spib_label)
     return {int(s): float((spib_label == s).mean()) for s in states}
+
+
+# =========================================================================== #
+# run-directory loading  (added for the validation figures)
+# =========================================================================== #
+import os as _os
+from pathlib import Path as _Path
+
+
+def load_run_dir(gen_dir, seeds=(0, 42, 123),
+                 training="training.pkl", validation="validation.pkl",
+                 idpanneal="idpanneal_{seed}.pkl", require_validation=False):
+    """The three ensembles for one system, from its module-5 output directory.
+
+        runs/<system>/<run_id>/generation_and_backmapping/
+            training.pkl           --reference-only
+            validation.pkl         --validation      (optional)
+            idpanneal_<seed>.pkl   one per seed
+
+    Returns (training, validation_or_None, [idpanneal per seed]). Without
+    validation.pkl the figures fall back to comparing against the training
+    reference, so a system can be inspected before its longer MD finishes.
+    """
+    d = _Path(gen_dir)
+    tr = load_pkl(d / training)
+    va = None
+    if (d / validation).exists():
+        va = load_pkl(d / validation)
+    elif require_validation:
+        raise FileNotFoundError(f"no {validation} in {d}")
+    else:
+        print(f"[load] no {validation} in {d} -- comparing against training MD")
+    idp = []
+    for s in seeds:
+        p = d / idpanneal.format(seed=s)
+        if not p.exists():
+            raise FileNotFoundError(f"missing {p}")
+        idp.append(load_pkl(p))
+    return tr, va, idp
+
+
+def common_temps(*datasets):
+    """Temperatures present in every dataset passed (None is ignored)."""
+    sets = [set(d.keys()) for d in datasets if d is not None]
+    return sorted(set.intersection(*sets)) if sets else []
+
+
+def all_states(*datasets):
+    """Every SPIB state seen in any dataset, at any temperature.
+
+    The population of a state has to be computed against the SAME state list
+    everywhere, or a state absent from one ensemble silently shifts the
+    others' indices."""
+    states = set()
+    for d in datasets:
+        if d is None:
+            continue
+        for T in d:
+            states.update(np.unique(get_property(d, T, "spib_label")).tolist())
+    return sorted(int(s) for s in states)
+
+
+def populations_by_temp(data, temps, states):
+    """(len(temps), len(states)) array of populations in %, against a fixed
+    state list."""
+    out = np.zeros((len(temps), len(states)))
+    for i, T in enumerate(temps):
+        lab = get_property(data, T, "spib_label")
+        for j, s in enumerate(states):
+            out[i, j] = np.mean(lab == s) * 100
+    return out
+
+
+def seed_populations(idp_seeds, temps, states):
+    """(mean, sem) population arrays over seeds, each (len(temps), len(states))."""
+    stack = np.array([populations_by_temp(s, temps, states) for s in idp_seeds])
+    sem = stack.std(axis=0, ddof=1) / np.sqrt(len(stack)) if len(stack) > 1 \
+        else np.zeros_like(stack[0])
+    return stack.mean(axis=0), sem

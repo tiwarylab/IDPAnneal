@@ -1,0 +1,4 @@
+legacy/
+__pycache__/
+*.png
+*.orig
