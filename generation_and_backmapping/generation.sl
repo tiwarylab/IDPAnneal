@@ -5,6 +5,7 @@
 #SBATCH -N 1
 #SBATCH -n 4
 #SBATCH --gres=gpu:nvidia_l40s:1
+#SBATCH --exclude=ihccs418,ihccs427   # bad L40S GPUs (remove when fixed)
 #SBATCH --time=0-11:59:59
 #SBATCH --output=slurm_%j.out
 #SBATCH --error=slurm_%j.err
@@ -23,6 +24,16 @@ GEN_DIR="${IDPANNEAL_ROOT:+$IDPANNEAL_ROOT/generation_and_backmapping}"
 GEN_DIR="${GEN_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
+
+# refuse a node whose GPU cannot be used, before the hours of work below.
+# Also catches no-GPU-visible, which would silently fall back to CPU.
+PROBE="${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/shared/gpu_probe.sh"
+if [ -f "$PROBE" ]; then
+    . "$PROBE"
+    . "${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/shared/paths.sh"
+    gpu_probe_or_exit "$MAMBA_BIN" \
+        "${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/learning_thermodynamics/tools/idp-env" torch
+fi
 RUNFILE="${1:?pass run.yaml}"
 shift
 bash "$GEN_DIR/run_generation.sh" "$RUNFILE" "$@"

@@ -20,6 +20,15 @@ MM=__MM__; SENV=__SPIB_ENV__          # filled by run_spib.sh from shared/paths.
 export PYTHONUNBUFFERED=1
 cd "${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
+
+# refuse a node whose GPU cannot be used, before the hours of work below.
+# Also catches no-GPU-visible, which would silently fall back to CPU.
+PROBE="${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/shared/gpu_probe.sh"
+if [ -f "$PROBE" ]; then
+    . "$PROBE"
+    # SPIB has its own environment, filled in above
+    gpu_probe_or_exit "$MM" "$SENV" torch
+fi
 SPIB_SRC=__SPIB_SRC__
 "$MM" run -p "$SENV" python "$SPIB_SRC/test_model_advanced.py" -config config.ini
 echo "=== SPIB done ==="

@@ -5,6 +5,7 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH --gres=gpu:nvidia_l40s:1
+#SBATCH --exclude=ihccs418,ihccs427   # bad L40S GPUs (remove when fixed)
 #SBATCH --time=0-12:59:59
 #SBATCH --output=slurm.out
 #SBATCH --error=slurm.err
@@ -23,6 +24,16 @@ TM_DIR="${IDPANNEAL_ROOT:+$IDPANNEAL_ROOT/learning_thermodynamics/tm}"
 TM_DIR="${TM_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
+
+# refuse a node whose GPU cannot be used, before the hours of work below.
+# Also catches no-GPU-visible, which would silently fall back to CPU.
+PROBE="${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/shared/gpu_probe.sh"
+if [ -f "$PROBE" ]; then
+    . "$PROBE"
+    . "${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/shared/paths.sh"
+    gpu_probe_or_exit "$MAMBA_BIN" \
+        "${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/learning_thermodynamics/tools/idp-env" torch
+fi
 [ $# -ge 1 ] || { echo "pass the run.yaml path (plus any --run-id)"; exit 1; }
 bash "$TM_DIR/run_tm.sh" "$@"
 echo "=== tm.sl done ==="
