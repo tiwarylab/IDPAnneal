@@ -936,7 +936,7 @@ LOG_TICKS = [1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0]
 # =========================================================================== #
 # loading from a framework run directory
 # =========================================================================== #
-def load_states(gen_dir, seeds=(0, 42, 123), min_pop=0.01, data=None,
+def load_states(gen_dir, seeds=(0, 42, 123), min_pop=0.0, data=None,
                 residue_range=None, first_resid=1, which="IDPAnneal"):
     """Per-state and ensemble observables at every temperature.
 
@@ -950,8 +950,9 @@ def load_states(gen_dir, seeds=(0, 42, 123), min_pop=0.01, data=None,
     is one number per frame before anything is averaged over frames --
     doing it the other way round only agrees when no selection is applied.
 
-    `min_pop` keeps the states that reach it at some temperature. A mean
-    over a handful of frames is noise with a line through it.
+    `min_pop` keeps the states that reach it at some temperature; 0 keeps
+    them all. A mean over a handful of frames is noisy, and the population
+    track says which those are.
 
     `which` picks the ensemble: "IDPAnneal" (seeds as replicas), or
     "Training MD" / "Validation MD" (trajectories as replicas).
@@ -1053,7 +1054,7 @@ def _order_and_colors(S, ref=0, floor=0.001, states=None, dominant=None):
 
 
 def figure_state_heatmap(gen_dir, label, seeds=(0, 42, 123), out=None,
-                         data=None, summary=None, min_pop=0.01, ref=0,
+                         data=None, summary=None, min_pop=0.0, ref=0,
                          figsize=(6.4, 3.4), annotate=False,
                          ramp="white_spectral", scale="logit", **kw):
     """Population of every state against temperature.
@@ -1122,7 +1123,7 @@ def _ss_track(ax, S, order, names, colors, obs, ti, ylabel, ylim=None,
 
 
 def figure_state_panel(gen_dir, label, temp=None, seeds=(0, 42, 123),
-                       out=None, data=None, summary=None, min_pop=0.01,
+                       out=None, data=None, summary=None, min_pop=0.0,
                        ref=0, figsize=(5.0, 8.2), rg_lim=None, hx_lim=None,
                        pop_lim=None, ss_lim=(0, 1),
                        tracks=(("helix", r"$f_H$"), ("coil", r"$f_{coil}$"),
