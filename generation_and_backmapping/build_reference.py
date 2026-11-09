@@ -318,6 +318,16 @@ def main():
 
         if a.project_spib:
             # trained-SPIB projection: AMINO OPs -> training scaling -> encoder/decoder
+            #
+            # The same preprocessing run_amino.py applied before computing
+            # the colvars SPIB trained on: molecules made whole, then the
+            # trajectory superposed on its OWN frame 0. Without it the
+            # features are not the ones the encoder was trained on.
+            if t_sub.unitcell_vectors is not None:
+                t_sub = t_sub.make_molecules_whole()
+            _ca = t_sub.topology.select("name CA")
+            if len(_ca):
+                t_sub = t_sub.superpose(t_sub, 0, atom_indices=_ca)
             colvar = amino_colvar_on_traj(t_sub, features_pkl,
                                           subtop, scaling_dir)
             z = colvar_to_latent(colvar, spib_model)
