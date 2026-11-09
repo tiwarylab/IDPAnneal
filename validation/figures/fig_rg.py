@@ -89,6 +89,16 @@ METHOD_COLORS = {
 
 METHODS = ["Training MD", "IDPAnneal", "Validation MD"]
 
+
+def methods_in(data):
+    """The methods this run actually has, in METHODS order.
+
+    A system whose long MD has not finished has no validation ensemble, and
+    every drawer that iterates METHODS blindly would raise on it.
+    """
+    have = data["stats"] if "stats" in data else data
+    return [m for m in METHODS if m in have]
+
 # ONE type scale for the whole figure. Five sizes, each with a single job,
 # so a label's size says what KIND of thing it is rather than which panel
 # it happens to live in. Anything that needs a size takes one of these --
@@ -227,11 +237,21 @@ def polynomial_guide(temps, means, sems, degree, n=200):
 
 def rmse_vs_validation(data, temps=None,
                        methods=("Training MD", "IDPAnneal")):
-    """RMSE of mean Rg against Validation MD, over the training temperatures."""
+    """RMSE of mean Rg against the reference, over the training temperatures.
+
+    The reference is the validation MD where there is one. Without it the
+    training MD stands in -- the same substitution the panel makes -- and
+    it drops out of the methods, since its RMSE against itself is zero and
+    printing it would read as a result.
+    """
     temps = temps if temps is not None else data["train_temps"]
-    _, ref, _ = extract_at_temps(data["stats"]["Validation MD"], temps)
+    ref_name = ("Validation MD" if "Validation MD" in data["stats"]
+                else "Training MD")
+    _, ref, _ = extract_at_temps(data["stats"][ref_name], temps)
     out = {}
     for method in methods:
+        if method == ref_name or method not in data["stats"]:
+            continue
         _, other, _ = extract_at_temps(data["stats"][method], temps)
         out[method] = float(np.sqrt(np.mean((other - ref) ** 2)))
     return out
@@ -353,12 +373,16 @@ def draw_rg_vs_temp(ax, data, label, degree_spec=None, ylim=None,
     stats = data["stats"]
     temps = data["train_temps"]
 
-    vt, vm, vs = extract_at_temps(stats["Validation MD"], temps)
+    # the reference the degree is chosen on: the validation MD when there
+    # is one, else the training MD -- which is also what the panel compares
+    # against in that case
+    ref = "Validation MD" if "Validation MD" in stats else "Training MD"
+    vt, vm, vs = extract_at_temps(stats[ref], temps)
     if verbose:
         print(f"  {label}:")
     auto = select_polynomial_degree(vt, vm, vs, verbose=verbose)
     degrees = resolve_degrees(degree_spec, auto)
-    if verbose and degrees != {m: auto for m in METHODS}:
+    if verbose and degrees != {m: auto for m in METHODS if m in stats}:
         print("    override -> " + ", ".join(f"{m}: {d}" for m, d in degrees.items()))
 
     spacing = np.min(np.diff(vt)) if len(vt) > 1 else 10.0
@@ -374,6 +398,8 @@ def draw_rg_vs_temp(ax, data, label, degree_spec=None, ylim=None,
              "Training MD": dict(marker="s", ms=3.4, zorder=4)}
 
     for method in ("Validation MD", "Training MD", "IDPAnneal"):
+        if method not in stats:
+            continue
         t, m, sem = extract_at_temps(stats[method], temps)
         color = METHOD_COLORS[method]
         xf, yf = polynomial_guide(t, m, sem, degrees[method])
@@ -411,10 +437,11 @@ def draw_rg_vs_temp(ax, data, label, degree_spec=None, ylim=None,
     # reads as an accident.
     if show_rmse:
         r = rmse_vs_validation(data, temps)
+        _have = [m for m in METHODS if m in stats]
         all_t = np.concatenate([extract_at_temps(stats[mm], temps)[0] + dx[mm]
-                                for mm in METHODS])
+                                for mm in _have])
         all_m = np.concatenate([extract_at_temps(stats[mm], temps)[1]
-                                for mm in METHODS])
+                                for mm in _have])
         draw_rmse_note(ax, r, xs=all_t, ys=all_m)
 
     return degrees
@@ -432,7 +459,9 @@ def draw_rmse_note(ax, rmse, xs=None, ys=None, methods=("Training MD",
     carries what differs between panels, and the key carries what does not.
     """
     notes = []
-    for mm in methods:
+    # only what the caller measured: without a validation ensemble the
+    # training MD is the reference and has no RMSE of its own
+    for mm in (m for m in methods if m in rmse):
         t = ax.text(x, y, f"RMSE = {rmse[mm]:.3f} nm",
                     transform=ax.transAxes, ha="right", va="top",
                     fontsize=FS["note"], color=METHOD_COLORS[mm],
@@ -483,7 +512,7 @@ def rg_view_range(data, temps=None, floor=1e-4, pad=0.04):
     temps = temps if temps is not None else data["train_temps"]
     lo_i, hi_i = len(data["centers"]) - 1, 0
     for temp in temps:
-        for method in METHODS:
+        for method in methods_in(data):
             p = data["hists"][temp][method][0]
             idx = np.nonzero(p > floor)[0]
             if idx.size:
@@ -503,7 +532,7 @@ def draw_rg_distribution(ax, data, temp, title=None, show_xlabel=True,
     not the mode, that the Rg panel plots and the RMSE is computed from, so
     drawing it here connects the two panels.
     """
-    for method in METHODS:
+    for method in methods_in(data):
         mean, sem = data["hists"][temp][method][:2]
         color = METHOD_COLORS[method]
         ax.plot(data["centers"], mean, lw=1.3, color=color, zorder=3)
@@ -511,7 +540,7 @@ def draw_rg_distribution(ax, data, temp, title=None, show_xlabel=True,
                         mean + sem, color=color, alpha=0.22, lw=0, zorder=2)
 
     if show_means:
-        for method in METHODS:
+        for method in methods_in(data):
             ax.axvline(data["stats"][method][temp]["mean"],
                        color=METHOD_COLORS[method], lw=1.0,
                        linestyle=(0, (4, 2)), alpha=0.9, zorder=4)
