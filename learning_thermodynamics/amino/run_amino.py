@@ -271,6 +271,22 @@ def main():
     print(f"[amino] selected {len(result)} order parameters: {result}")
 
     amino_sel = {fn: {"pair": selected_features[int(fn[1:])]["pair"]} for fn in result}
+
+    # How these indices were produced. Anything that recomputes the features
+    # -- build_reference.py --project-spib -- has to match it exactly: a
+    # different topology orders the atoms differently, and a different
+    # superposition changes the long-range distances.
+    import json as _json
+    prov = {
+        "topology": cfg.get("topology", "system.gro"),
+        "selection": cfg.get("md_selection", "not water"),
+        "atom_type": atom_type,
+        "make_molecules_whole": True,
+        "superpose": "own_frame_0",
+    }
+    with open(f"{af}/amino_provenance.json", "w") as fi:
+        _json.dump(prov, fi, indent=1)
+    print(f"[amino] wrote {af}/amino_provenance.json: {prov}")
     amino_pairs = np.array([amino_sel[k]["pair"] for k in amino_sel])
 
     # ---- optional correlation pruning ----

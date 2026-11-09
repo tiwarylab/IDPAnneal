@@ -193,6 +193,10 @@ def main():
                     help="a training reference whose scaler to reuse (the "
                          "pickle; its _scaler.json is read beside it). "
                          "Required with --validation.")
+    ap.add_argument("--skip-provenance-check", action="store_true",
+                    help="project even when amino_provenance.json disagrees "
+                         "with the configured topology/selection (the latents "
+                         "will not match what the encoder was trained on)")
     ap.add_argument("--raw-latents", action="store_true",
                     help="store spib1/spib2 unstandardized (the old behaviour)")
     ap.add_argument("--spib-prefix", default=None,
@@ -278,6 +282,45 @@ def main():
             amino_colvar_dir or os.path.join(spib_dir, "spib_inputs"))
         print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
               f"features={os.path.basename(features_pkl)}")
+
+        # What AMINO did, if it recorded it. The feature indices are indices
+        # into that topology, computed after that preprocessing, so a
+        # mismatch here means the projection would feed the encoder features
+        # it was never trained on -- which looks plausible and is wrong.
+        _prov_path = os.path.join(os.path.dirname(features_pkl),
+                                  "amino_provenance.json")
+        if os.path.isfile(_prov_path):
+            import json as _json
+            with open(_prov_path) as _fh:
+                _prov = _json.load(_fh)
+            print(f"[ref] AMINO provenance: {_prov}")
+            _mismatch = []
+            if _prov.get("topology") not in (None, top_name):
+                _mismatch.append(f"topology {_prov['topology']!r} "
+                                 f"vs configured {top_name!r}")
+            if _prov.get("selection") not in (None, top_selection):
+                _mismatch.append(f"selection {_prov['selection']!r} "
+                                 f"vs configured {top_selection!r}")
+            if _prov.get("superpose") not in (None, "own_frame_0"):
+                _mismatch.append(f"superpose {_prov['superpose']!r}, which "
+                                 f"this projection does not reproduce")
+            if _mismatch and a.skip_provenance_check:
+                print("[ref] WARNING: provenance mismatch, continuing anyway:")
+                for _m in _mismatch:
+                    print(f"[ref]   {_m}")
+                _mismatch = []
+            if _mismatch:
+                raise SystemExit(
+                    "ERROR: the AMINO features were computed differently "
+                    "from how this projection would compute them:\n  "
+                    + "\n  ".join(_mismatch)
+                    + "\nThe projected latents would be wrong. Fix the "
+                      "config to match, or pass --skip-provenance-check if "
+                      "you are certain.")
+        else:
+            print("[ref] no amino_provenance.json beside the features; "
+                  "assuming the AMINO defaults (system.gro, not water, "
+                  "whole + superpose on frame 0)")
 
     reference = {}
     for e in manifest:
