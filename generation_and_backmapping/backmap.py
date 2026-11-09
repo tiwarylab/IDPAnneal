@@ -103,6 +103,15 @@ def main():
     reference = pickle.load(open(a.reference, "rb"))
     ref_latents, pooled, prov = pool_reference(reference)
 
+    # Is the reference already standardized? build_reference.py writes the
+    # scaler beside it when it is; then TM's latent space and the
+    # reference's are the same one and the samples need no transforming.
+    _scaler_path = os.path.splitext(a.reference)[0] + "_scaler.json"
+    ref_is_standardized = os.path.isfile(_scaler_path)
+    if ref_is_standardized:
+        print(f"[backmap] reference is standardized "
+              f"({os.path.basename(_scaler_path)}); samples used as generated")
+
     # shared standardization (training-MD scaler) applied to BOTH spaces
     mean = ref_latents.mean(axis=0)
     std = ref_latents.std(axis=0)
@@ -120,7 +129,9 @@ def main():
         tm_std = np.asarray(_md["latent_std"], dtype=float)
         _dm = np.abs(tm_mean - mean) / np.where(std == 0, 1.0, std)
         _ds = np.abs(tm_std - std) / np.where(std == 0, 1.0, std)
-        if _dm.max() > 0.05 or _ds.max() > 0.05:
+        # a standardized reference is mean 0 / std 1 by construction, so
+        # this comparison says nothing about it
+        if not ref_is_standardized and (_dm.max() > 0.05 or _ds.max() > 0.05):
             print("[backmap] WARNING: the reference does not match what TM trained on")
             print(f"[backmap]   TM        mean {tm_mean} std {tm_std}")
             print(f"[backmap]   reference mean {mean} std {std}")
@@ -138,10 +149,15 @@ def main():
     emit = defaultdict(list)   # temp -> list of pooled frame indices (for structures)
     for temp in sorted(generated):
         g = generated[temp]
-        # TM generates in z-scored latent space, so undo that first; both sides
-        # are then standardized once, by the reference statistics.
-        g_raw = g * tm_std + tm_mean
-        g_std = (g_raw - mean) / std
+        if ref_is_standardized:
+            # both are in TM's z-scored space already
+            g_std = g
+        else:
+            # TM generates in z-scored latent space, so undo that first;
+            # both sides are then standardized once, by the reference
+            # statistics.
+            g_raw = g * tm_std + tm_mean
+            g_std = (g_raw - mean) / std
         dist, idx = tree.query(g_std)
         accept = dist <= max_dist
         sel = idx[accept]
