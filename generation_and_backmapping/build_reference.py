@@ -8,6 +8,9 @@ where temp is one of the MD temperatures (int), idx is the cluster-center index
     rg        radius of gyration (nm)                 md.compute_rg
     e2e       end-to-end CA(first)-CA(last) distance  md.compute_distances
     asph      asphericity                             md.asphericity
+    spib1/2   SPIB latent, STANDARDIZED by the training reference's pooled
+              mean and std (written to <out>_scaler.json); --raw-latents
+              stores them unscaled
     dssp      per-residue 8-state DSSP codes          md.compute_dssp(simplified=False)
               shape (n_frames, n_residues); fractions (hel/beta/coil/alpha_hel)
               are derived downstream from these raw codes
@@ -186,6 +189,12 @@ def main():
     ap.add_argument("--spib-dir", default=None, help="SPIB output dir (overrides config)")
     ap.add_argument("--md-root", default=None, help="MD trajectories root (overrides config)")
     ap.add_argument("--out", default=None, help="output training.pkl (overrides config)")
+    ap.add_argument("--scaler-from", default=None,
+                    help="a training reference whose scaler to reuse (the "
+                         "pickle; its _scaler.json is read beside it). "
+                         "Required with --validation.")
+    ap.add_argument("--raw-latents", action="store_true",
+                    help="store spib1/spib2 unstandardized (the old behaviour)")
     ap.add_argument("--spib-prefix", default=None,
                     help="which SPIB run to read when the dir holds several "
                          "(any unique substring, e.g. 'b=0.0001'); overrides "
@@ -225,6 +234,15 @@ def main():
         raise SystemExit(f"ERROR: rg_atoms must be 'all' or 'CA', got {rg_atoms!r}")
     # cache the sliced topology per rep (rep-level topology shared across temps)
     _subset_top_cache = {}
+
+    # Fail before the work, not after: the projection takes minutes, and a
+    # missing scaler is knowable now.
+    if not a.raw_latents and (a.validation or a.project_spib) \
+            and not a.scaler_from:
+        raise SystemExit(
+            "ERROR: --validation / --project-spib needs --scaler-from "
+            "<training.pkl> so the projected coordinates share the training "
+            "coordinate system (or --raw-latents to store them unstandardized)")
 
     manifest = load_tm_manifest(spib_dir)
     prefix = spib_prefix(os.path.join(spib_dir, "SPIB"),
@@ -336,6 +354,51 @@ def main():
             "_frame": np.arange(n),
         }
         print(f"[ref] T={temp} center={center}: {n} frames")
+
+    # ---- standardize the latents -----------------------------------------
+    # The scaler is the TRAINING reference's pooled mean and std. A
+    # validation reference reuses it instead of computing its own: two
+    # scalers would put the two ensembles in two coordinate systems while
+    # labelling both SPIB_1 and SPIB_2.
+    if not a.raw_latents:
+        import json
+        if a.scaler_from:
+            sp = os.path.splitext(a.scaler_from)[0] + "_scaler.json"
+            if not os.path.isfile(sp):
+                raise SystemExit(
+                    f"ERROR: no scaler at {sp}. Build the training reference "
+                    f"first, or pass --raw-latents.")
+            with open(sp) as fh:
+                sc = json.load(fh)
+            mean, std = np.asarray(sc["mean"]), np.asarray(sc["std"])
+            print(f"[ref] scaler from {os.path.basename(sp)}: "
+                  f"mean {mean.round(4)} std {std.round(4)}")
+        elif a.validation or a.project_spib:
+            raise SystemExit(
+                "ERROR: --validation needs --scaler-from <training.pkl> so the "
+                "projected coordinates share the training coordinate system "
+                "(or --raw-latents to store them unstandardized)")
+        else:
+            pooled = np.concatenate([
+                np.column_stack([reference[T][c]["spib1"],
+                                 reference[T][c]["spib2"]])
+                for T in reference for c in reference[T]])
+            mean, std = pooled.mean(axis=0), pooled.std(axis=0)
+            std[std == 0] = 1.0
+            print(f"[ref] scaler from this reference: "
+                  f"mean {mean.round(4)} std {std.round(4)}")
+        for T in reference:
+            for c in reference[T]:
+                e = reference[T][c]
+                for i, key in enumerate(("spib1", "spib2")):
+                    e[key] = ((np.asarray(e[key], dtype=np.float64) - mean[i])
+                              / std[i]).astype(np.float32)
+        sp_out = os.path.splitext(out)[0] + "_scaler.json"
+        with open(sp_out, "w") as fh:
+            json.dump({"mean": mean.tolist(), "std": std.tolist(),
+                       "source": os.path.basename(a.scaler_from)
+                       if a.scaler_from else "self"}, fh, indent=1)
+        print(f"[ref] wrote {sp_out}")
 
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "wb") as fh:
