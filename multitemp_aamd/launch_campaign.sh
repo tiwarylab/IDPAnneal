@@ -62,12 +62,35 @@ mapfile -t REPS < <(ls -d "$BASE"/rep_* 2>/dev/null | sort -V)
 RUNNING="$(squeue -u "$USER" -h -o '%j' 2>/dev/null || true)"
 
 MARKER="simulation.finished"; SCRIPT="production.sl"; PREFIX="aamd"; CNTF=".resubmit_count"
+BADF=".bad_node"
+
+# Nodes the GPU probe rejected, anywhere in this campaign. A node whose GPU
+# cannot create a context is broken for every trajectory, not just the one
+# that found it, so the exclusion is campaign-wide.
+#
+# The files persist until someone removes them:
+#     find "$BASE" -name .bad_node -delete
+# which is what to do once a node is fixed.
+BAD_NODES=""
+while IFS= read -r bf; do
+    [ -s "$bf" ] || continue
+    bn="$(tr -d '[:space:]' < "$bf")"
+    case ",$BAD_NODES," in
+        *",$bn,"*) ;;
+        *) BAD_NODES="${BAD_NODES:+$BAD_NODES,}$bn" ;;
+    esac
+done < <(find "$BASE" -name "$BADF" 2>/dev/null)
+EXCL=""
+if [ -n "$BAD_NODES" ]; then
+    EXCL="--exclude=$BAD_NODES"
+    echo "excluding nodes the GPU probe rejected: $BAD_NODES"
+fi
 if [ "$EXTEND" = "1" ]; then
   TOTAL="$(ycfg total_ns)"; [ -n "$TOTAL" ] || TOTAL="unknown"
   MARKER="extension_${TOTAL}.finished"; SCRIPT="extend.sl"; PREFIX="ext"
   CNTF=".extend_count_${TOTAL}"
 fi
-echo "=== ${EXTEND/1/extension }campaign${EXTEND:+}: $NAME / $RUN_ID  (${#REPS[@]} centers x $(wc -w <<<"$TEMPS") temps) ==="
+echo "=== $([ "$EXTEND" = "1" ] && echo "extension ")campaign: $NAME / $RUN_ID  (${#REPS[@]} centers x $(wc -w <<<"$TEMPS") temps) ==="
 n_done=0; n_run=0; n_sub=0; n_block=0
 for rep in "${REPS[@]}"; do
   i="$(basename "$rep" | sed 's/rep_//')"
@@ -93,9 +116,16 @@ for rep in "${REPS[@]}"; do
       n_run=$((n_run+1)); echo "  $name: running/queued -> skip"
       continue
     fi
-    # resubmit guard
+    # resubmit guard. A probe failure does not count: the job never ran,
+    # it only discovered a bad node, and charging it to the retry budget
+    # would retire a trajectory that has not actually failed once.
     cnt_file="$dir/$CNTF"; cnt=0
     [ -f "$cnt_file" ] && cnt="$(cat "$cnt_file" 2>/dev/null || echo 0)"
+    probe_failed=0
+    if [ -f "$dir/$BADF" ]; then
+        probe_failed=1
+        echo "  $name: last attempt hit a bad GPU ($(tr -d '[:space:]' < "$dir/$BADF")); not counted"
+    fi
     if [ "$cnt" -ge "$MAXRESUB" ]; then
       n_block=$((n_block+1)); echo "  $name: hit max-resubmit ($cnt>=$MAXRESUB) -> SKIP, investigate $dir"
       continue
@@ -104,9 +134,15 @@ for rep in "${REPS[@]}"; do
     if [ "$DRYRUN" = "1" ]; then
       echo "  $name: WOULD submit (resubmit #$((cnt+1)))"
     else
-      ( cd "$dir" && sbatch --job-name="$name" "$SCRIPT" >/dev/null )
-      echo "$((cnt+1))" > "$cnt_file"
-      echo "  $name: submitted (resubmit #$((cnt+1)))"
+      # shellcheck disable=SC2086  # EXCL is one flag or empty, intentionally split
+      ( cd "$dir" && sbatch $EXCL --job-name="$name" "$SCRIPT" >/dev/null )
+      if [ "$probe_failed" = "1" ]; then
+        rm -f "$dir/$BADF"        # the node is in EXCL now; clear the per-dir flag
+        echo "  $name: resubmitted off the bad node (resubmit #$cnt unchanged)"
+      else
+        echo "$((cnt+1))" > "$cnt_file"
+        echo "  $name: submitted (resubmit #$((cnt+1)))"
+      fi
     fi
     n_sub=$((n_sub+1))
   done
