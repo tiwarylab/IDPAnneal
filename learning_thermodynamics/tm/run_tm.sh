@@ -64,7 +64,10 @@ STMIN="$(y scaled_temperature_min)"; STMAX="$(y scaled_temperature_max)"
 PERTURB="$(y perturb_scale)"; EPOCHS="$(y epochs)"; BS="$(y train_batch_size)"
 LR="$(y learning_rate)"; MD="$(y model_dim)"; NR="$(y num_resolutions)"
 DT="$(y diffusion_timesteps)"; CKID="$(y checkpoint_id)"; CKINT="$(y checkpoint_interval)"
-# SEED was resolved above (CLI over config) and is already baked into $OUT
+# SEED was resolved above (CLI over config) and is already baked into $OUT.
+# tm.used.yaml was copied from the config, so it carried the config's seed
+# rather than the one that ran.
+sed -i "s/^seed: .*/seed: $SEED/" "$OUT/tm.used.yaml" 2>/dev/null || true
 echo "    seed=$SEED  ->  $OUT"
 STRICT=""; [ "$(y strict)" = "False" ] && STRICT="--no-strict"   # default strict=true
 
