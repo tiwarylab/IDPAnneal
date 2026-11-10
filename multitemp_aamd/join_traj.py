@@ -67,8 +67,13 @@ def main():
             continue                       # equilibration
         try:
             t = md.load(nc_path, top=nowat_top)
-        except (OSError, ValueError):
-            print(f"[join] skip {os.path.basename(nc_path)} (empty/corrupt)"); continue
+        except (OSError, ValueError, KeyError) as e:
+            # A job that died before writing frames leaves a stub: 32 bytes
+            # (no header -> OSError) or 4 kB (header but no "coordinates"
+            # variable -> KeyError from mdtraj). Both hold nothing; the
+            # frames went to the next segment after the restart.
+            print(f"[join] skip {os.path.basename(nc_path)} "
+                  f"(empty/corrupt: {type(e).__name__})"); continue
         if t.n_frames:
             trajs.append((idx, t))
     if not trajs:
