@@ -182,7 +182,11 @@ def test_model_advanced():
                         for beta in beta_list:
                             for learning_rate in learning_rate_list:
 
-                                output_path = IB_path + "_d=%d_t=%d_b=%.4f_learn=%f" \
+                                # %g, not %.4f/%f: beta 1e-5 rounds to
+                                # 0.0000 under %.4f, so every beta below
+                                # 5e-5 would write the same filenames and
+                                # quietly overwrite the previous run.
+                                output_path = IB_path + "_d=%d_t=%d_b=%g_learn=%g" \
                                     % (RC_dim, dt, beta, learning_rate)
 
                                 IB = SPIB.SPIB(encoder_type, RC_dim, output_dim, data_shape, device, \
