@@ -92,6 +92,10 @@ def main():
     ap.add_argument("--out", required=True, help="idpanneal_<seed>.pkl")
     ap.add_argument("--emit-structures", action="store_true",
                     help="also write matched frames as a structure trajectory per temp")
+    ap.add_argument("--emit-provenance", action="store_true",
+                    help="also write backmapped_T<temp>_prov.npz (traj/top/top_selection/"
+                         "frame) aligned to the pickle rows, so structures.py can pull "
+                         "per-state generated exemplars (Option B)")
     ap.add_argument("--structures-dir", default=None)
     a = ap.parse_args()
 
@@ -147,6 +151,11 @@ def main():
     prop_keys = [k for k in pooled]
     out = {}
     emit = defaultdict(list)   # temp -> list of pooled frame indices (for structures)
+    sdir = None
+    if a.emit_structures or a.emit_provenance:
+        sdir = a.structures_dir or os.path.join(
+            os.path.dirname(os.path.abspath(a.out)), "backmapped_structures")
+        os.makedirs(sdir, exist_ok=True)
     for temp in sorted(generated):
         g = generated[temp]
         if ref_is_standardized:
@@ -166,6 +175,14 @@ def main():
         out[int(round(temp))] = entry
         if a.emit_structures:
             emit[int(round(temp))] = sel
+        if a.emit_provenance:
+            rows = [prov[i] for i in sel]          # (traj, top, top_selection, frame)
+            np.savez(os.path.join(sdir, f"backmapped_T{int(round(temp))}_prov.npz"),
+                     traj=np.array([r[0] for r in rows], dtype=object),
+                     top=np.array([r[1] for r in rows], dtype=object),
+                     top_selection=np.array(
+                         ["" if r[2] is None else r[2] for r in rows], dtype=object),
+                     frame=np.array([int(r[3]) for r in rows]))
         print(f"[backmap] T={temp:g}: {accept.sum()}/{len(g)} accepted "
               f"(frac {accept.mean():.3f}, mean eps {dist[accept].mean():.3f})"
               if accept.any() else f"[backmap] T={temp:g}: 0 accepted (raise cutoff)")
@@ -178,9 +195,6 @@ def main():
     # optional: pull matched frames from source MD into a structure trajectory
     if a.emit_structures:
         import mdtraj as md
-        sdir = a.structures_dir or os.path.join(os.path.dirname(os.path.abspath(a.out)),
-                                                 "backmapped_structures")
-        os.makedirs(sdir, exist_ok=True)
         for temp, sel in emit.items():
             frames = []
             # group matched frames by source trajectory to load each once

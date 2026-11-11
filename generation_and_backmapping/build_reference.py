@@ -147,6 +147,17 @@ def spib_prefix(spib_subdir, select=None):
     return hits[0][: -len("z_mean_encoder_weight0.npy")]
 
 
+def _n_frames(path, top=None):
+    """Frame count of a .nc without loading coordinates when possible."""
+    try:
+        from netCDF4 import Dataset
+        with Dataset(path) as nc:
+            return int(nc.dimensions["frame"].size)
+    except Exception:
+        import mdtraj as _md
+        return int(_md.load(path, top=top).n_frames)
+
+
 def md_traj_path(md_root, center, temp, layout, traj_name, top_name, top_selection):
     """Resolve (trajectory, topology) for (center, temp).
 
@@ -177,9 +188,18 @@ def md_traj_path(md_root, center, temp, layout, traj_name, top_name, top_selecti
         top = os.path.join(md_root, f"rep_{center}", top_name)
         return _resolve_traj(d), top
     d = os.path.join(md_root, f"rep_{center}", f"T_{temp}")
+    rep = os.path.join(md_root, f"rep_{center}")
+    # topology: prefer the T dir, else the rep-level topology (framework runs keep
+    # one system.gro / start_sys.pdb per rep, shared across all its temperatures).
     top = os.path.join(d, top_name)
     if not os.path.isfile(top):
-        top = os.path.join(d, "system.gro")
+        for cand in (os.path.join(d, "system.gro"),
+                     os.path.join(rep, top_name),
+                     os.path.join(rep, "system.gro"),
+                     os.path.join(rep, "start_sys.pdb")):
+            if os.path.isfile(cand):
+                top = cand
+                break
     return _resolve_traj(d), top
 
 
@@ -205,8 +225,12 @@ def main():
                          "spib_prefix in the config")
     ap.add_argument("--validation", action="store_true",
                     help="build a validation reference: implies --project-spib and "
-                         "keep_frames=null (the whole trajectory). Combine with "
-                         "skip_frames in the config to hold out the training window.")
+                         "keep_frames=null (the whole trajectory). Use --hold-out-training "
+                         "(or skip_frames in the config) to exclude the training window.")
+    ap.add_argument("--hold-out-training", action="store_true",
+                    help="with --validation, build from the frames AFTER the training "
+                         "window: per cell, skip the first len(traj_train.nc) frames of "
+                         "traj_joined.nc, so validation.pkl shares no frames with training.pkl.")
     ap.add_argument("--project-spib", action="store_true",
                     help="project NEW MD through the trained SPIB (for validation.pkl): "
                          "compute AMINO OPs, scale by training min/range, apply the "
@@ -331,6 +355,15 @@ def main():
         traj_f, top_f = md_traj_path(md_root, center, temp, layout,
                                      traj_name, top_name, top_selection)
         _tf = traj_f if isinstance(traj_f, list) else [traj_f]
+        cell_skip = int(skip_frames)
+        if a.hold_out_training:
+            _cell_dir = os.path.dirname(_tf[0])
+            _tt = os.path.join(_cell_dir, "traj_train.nc")
+            if os.path.isfile(_tt):
+                cell_skip = max(cell_skip, _n_frames(_tt))
+            else:
+                print(f"[ref] WARNING --hold-out-training: no traj_train.nc in "
+                      f"{_cell_dir}; using skip_frames={skip_frames}")
         if not (all(os.path.isfile(x) for x in _tf) and os.path.isfile(top_f)):
             print(f"[ref] WARNING skip (missing MD): {traj_f}"); continue
         if len(_tf) > 1:
@@ -348,12 +381,12 @@ def main():
         subtop = _subset_top_cache[top_f]
         t_sub = md.load(traj_f, top=subtop)                  # not-water subset (AMINO space)
         nf = t_sub.n_frames
-        if skip_frames:
-            if nf <= int(skip_frames):
-                print(f"[ref] WARNING skip (only {nf} frames, skip_frames="
-                      f"{skip_frames}): {traj_f}")
+        if cell_skip:
+            if nf <= cell_skip:
+                print(f"[ref] WARNING skip (only {nf} frames, skip="
+                      f"{cell_skip}): {traj_f}")
                 continue
-            t_sub = t_sub[int(skip_frames):]
+            t_sub = t_sub[cell_skip:]
             nf = t_sub.n_frames
         if keep_frames is not None:
             nf = min(nf, int(keep_frames))

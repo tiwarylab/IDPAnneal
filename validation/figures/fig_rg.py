@@ -291,9 +291,14 @@ def kld_per_system(system_rg, systems, methods=("Training MD", "IDPAnneal")):
     for _, label in systems:
         d = system_rg[label]
         out[label] = {}
+        # KL(Validation || model) is defined only where both the reference
+        # and the model have a histogram -- the MD/generated overlap
+        kl_temps = [t for t in d["train_temps"]
+                    if "Validation MD" in d["hists"].get(t, {})
+                    and all(m in d["hists"][t] for m in methods)]
         for method in methods:
             values, errors = [], []
-            for t in d["train_temps"]:
+            for t in kl_temps:
                 ref = d["hists"][t]["Validation MD"][0]
                 mean_q, _, replicas = d["hists"][t][method]
 
@@ -308,7 +313,8 @@ def kld_per_system(system_rg, systems, methods=("Training MD", "IDPAnneal")):
             out[label][method] = {
                 "per_temp": values,
                 "per_temp_sem": np.array(errors),
-                "mean": float(values.mean()),
+                "temps": list(kl_temps),
+                "mean": float(values.mean()) if len(values) else 0.0,
                 "sd": float(values.std(ddof=1)) if len(values) > 1 else 0.0,
             }
     return out
@@ -512,7 +518,11 @@ def rg_view_range(data, temps=None, floor=1e-4, pad=0.04):
     temps = temps if temps is not None else data["train_temps"]
     lo_i, hi_i = len(data["centers"]) - 1, 0
     for temp in temps:
+        if temp not in data["hists"]:
+            continue
         for method in methods_in(data):
+            if method not in data["hists"][temp]:
+                continue
             p = data["hists"][temp][method][0]
             idx = np.nonzero(p > floor)[0]
             if idx.size:
@@ -533,6 +543,8 @@ def draw_rg_distribution(ax, data, temp, title=None, show_xlabel=True,
     drawing it here connects the two panels.
     """
     for method in methods_in(data):
+        if temp not in data["hists"] or method not in data["hists"][temp]:
+            continue                      # method not sampled at this temperature
         mean, sem = data["hists"][temp][method][:2]
         color = METHOD_COLORS[method]
         ax.plot(data["centers"], mean, lw=1.3, color=color, zorder=3)
@@ -541,6 +553,8 @@ def draw_rg_distribution(ax, data, temp, title=None, show_xlabel=True,
 
     if show_means:
         for method in methods_in(data):
+            if temp not in data["stats"].get(method, {}):
+                continue
             ax.axvline(data["stats"][method][temp]["mean"],
                        color=METHOD_COLORS[method], lw=1.0,
                        linestyle=(0, (4, 2)), alpha=0.9, zorder=4)
@@ -782,8 +796,11 @@ def load_rg(gen_dir, bins=60, seeds=(0, 42, 123), data=None):
     hists = {}
     for T in train_temps:
         h = {"Training MD": _replica_hists(
-                [training[T][i]["rg"] for i in sorted(training[T])], edges),
-             "IDPAnneal": _replica_hists([s[T]["rg"] for s in idp], edges)}
+                [training[T][i]["rg"] for i in sorted(training[T])], edges)}
+        # IDPAnneal only where every seed sampled this temperature -- the
+        # generated set may cover a subset of the MD temperatures
+        if all(T in s for s in idp):
+            h["IDPAnneal"] = _replica_hists([s[T]["rg"] for s in idp], edges)
         if validation is not None and T in validation:
             h["Validation MD"] = _replica_hists(
                 [validation[T][i]["rg"] for i in sorted(validation[T])], edges)
@@ -794,8 +811,10 @@ def load_rg(gen_dir, bins=60, seeds=(0, 42, 123), data=None):
     if validation is not None:
         stats["Validation MD"] = md_stats(validation)
 
+    overlap_temps = [T for T in train_temps if all(T in s for s in idp)]
     return {"stats": stats, "train_temps": train_temps,
             "all_temps": all_temps, "ood_temps": ood_temps,
+            "overlap_temps": overlap_temps,
             "edges": edges, "centers": centers, "hists": hists,
             "has_validation": validation is not None}
 
@@ -1033,7 +1052,8 @@ def figure_rg_dist_kld(gen_dir, label, seeds=(0, 42, 123), out=None,
     ax_k = fig.add_subplot(gs[nrow, :])
     tr = k["Training MD"]["per_temp"]
     ip = k["IDPAnneal"]["per_temp"]
-    draw_kld_vbars(ax_k, list(d["train_temps"]), tr, ip,
+    kl_temps = k["IDPAnneal"].get("temps", list(d["train_temps"]))
+    draw_kld_vbars(ax_k, list(kl_temps), tr, ip,
                    title=None, show_xlabel=True, show_ylabel=True,
                    ymax=ymax, bands=bands, band_key=False,
                    bar_w=bar_w, offset=bar_offset)
@@ -1043,9 +1063,9 @@ def figure_rg_dist_kld(gen_dir, label, seeds=(0, 42, 123), out=None,
     # say so. Write its value at the top, above the bar it belongs to, so
     # the panel never understates a divergence it cannot draw.
     over = [(T, v, m) for m, vals in (("Training MD", tr), ("IDPAnneal", ip))
-            for T, v in zip(d["train_temps"], vals) if v > ymax]
+            for T, v in zip(kl_temps, vals) if v > ymax]
     if over:
-        xs = {T: i for i, T in enumerate(d["train_temps"])}
+        xs = {T: i for i, T in enumerate(kl_temps)}
         dx = {"Training MD": -bar_offset, "IDPAnneal": bar_offset}
         for T, v, m in over:
             ax_k.annotate(f"{v:.2f}", xy=(xs[T] + dx[m], ymax),
