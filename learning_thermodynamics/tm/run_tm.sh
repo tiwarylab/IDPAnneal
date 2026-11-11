@@ -16,24 +16,28 @@ MM="$MAMBA_BIN"
 ENV="$MODULE/tools/idp-env"
 TMPKG="$MODULE/tm/thermodynamic-maps"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
-CFG="$MODULE/config/tm.yaml"
-ensure_config "$CFG"
 
-RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0; CLI_SEED=""
+RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0; CLI_SEED=""; CLI_SPIB_PREFIX=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --run-id) CLI_RUN_ID="$2"; shift 2 ;;
     --seed)   CLI_SEED="$2"; shift 2 ;;
+    --spib-prefix) CLI_SPIB_PREFIX="$2"; shift 2 ;;
     --submit) SUBMIT=1; shift ;;
     *) if [ -z "$RUN_YAML" ]; then RUN_YAML="$1"; shift; else echo "unexpected: $1"; exit 1; fi ;;
   esac
 done
-[ -n "$RUN_YAML" ] || { echo "usage: run_tm.sh <run.yaml> [--run-id ID] [--seed N] [--submit]"; exit 1; }
+[ -n "$RUN_YAML" ] || { echo "usage: run_tm.sh <run.yaml> [--run-id ID] [--seed N] [--spib-prefix PREFIX] [--submit]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
 [ -f "$RUN_YAML" ] || { echo "ERROR: run file not found: $RUN_YAML"; exit 1; }
 
-read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")
+SPEC="$("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")"
+FASTA="$(printf '%s' "$SPEC" | cut -f1)"
+CGMD="$(printf '%s' "$SPEC" | cut -f2)"
+NAME="$(printf '%s' "$SPEC" | cut -f3)"
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
+CFG="$RUNS/$NAME/$RUN_ID/config/tm.yaml"
+[ -f "$CFG" ] || { echo "ERROR: missing $CFG (initialise this run with init_run.sh)"; exit 1; }
 SPIB_DIR="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/spib"
 # resolve the seed first: the output dir always carries it, so runs with
 # different seeds share one SPIB input and module 5 can address each model
@@ -42,6 +46,13 @@ OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/tm_seed${SEED}"
 MANIFEST="$SPIB_DIR/tm_manifest.json"
 [ -d "$SPIB_DIR" ] || { echo "ERROR: no SPIB output at $SPIB_DIR (run SPIB first)"; exit 1; }
 [ -f "$MANIFEST" ] || { echo "ERROR: no tm_manifest.json at $MANIFEST (re-run SPIB prep)"; exit 1; }
+PROMOTED="$SPIB_DIR/promoted.json"
+[ -f "$PROMOTED" ] || { echo "ERROR: no $PROMOTED — promote a screened SPIB model first (promote_spib.sh)"; exit 1; }
+PREFIX="$("$MM" run -p "$ENV" python -c "import json;print(json.load(open('$PROMOTED'))['file_prefix'] or '')")"
+[ -n "$PREFIX" ] || { echo "ERROR: promoted.json has no file_prefix (re-run promote_spib.sh)"; exit 1; }
+if [ -n "$CLI_SPIB_PREFIX" ] && [ "$CLI_SPIB_PREFIX" != "$PREFIX" ]; then
+  echo "ERROR: --spib-prefix '$CLI_SPIB_PREFIX' disagrees with promoted.json '$PREFIX'"; exit 1
+fi
 mkdir -p "$OUT/models" "$OUT/outputs/training"
 record_config "$CFG" "$OUT/tm.used.yaml"
 record_config "$RUN_YAML" "$RUNS/$NAME/$RUN_ID/run.used.yaml"
@@ -59,7 +70,7 @@ echo "=== TM training: $NAME / $RUN_ID ==="
 
 # read YAML params
 y () { "$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$CFG')).get('$1',''))"; }
-PREFIX="$(y file_prefix)"; SUFFIX="$(y file_suffix)"
+SUFFIX="$(y file_suffix)"   # file_prefix now comes from promoted.json (above)
 STMIN="$(y scaled_temperature_min)"; STMAX="$(y scaled_temperature_max)"
 PERTURB="$(y perturb_scale)"; EPOCHS="$(y epochs)"; BS="$(y train_batch_size)"
 LR="$(y learning_rate)"; MD="$(y model_dim)"; NR="$(y num_resolutions)"

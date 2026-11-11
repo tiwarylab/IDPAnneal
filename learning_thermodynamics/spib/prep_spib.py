@@ -94,6 +94,11 @@ def main():
     ap.add_argument("--config", required=True, help="spib.yaml")
     ap.add_argument("--amino-dir", default=None, help="AMINO colvar dir (overrides config)")
     ap.add_argument("--out-dir", default=None, help="SPIB output dir (overrides config)")
+    ap.add_argument("--dt", default=None, help="override the config's lag; writes dt=[DT]")
+    ap.add_argument("--beta", default=None, help="override the config's beta; writes beta=[BETA]")
+    ap.add_argument("--labels-from", default=None,
+                    help="reuse the pca_labels/ in this dir instead of recomputing them "
+                         "(screening sub-dirs share one label set)")
     a = ap.parse_args()
 
     import yaml
@@ -107,24 +112,38 @@ def main():
     colvar_paths, temps, centers = discover_colvars(amino_dir, cfg.get("temps"))
     print(f"[spib-prep] {len(colvar_paths)} colvars  temps={temps} centers={centers}")
 
-    colvar_list = [np.load(p) for p in colvar_paths]
-    print(f"[spib-prep] colvar shapes: {colvar_list[0].shape} ... x{len(colvar_list)}")
-
-    # PCA + KMeans initial labels
-    labels, pca, proj = pca_kmeans_labels(
-        colvar_list,
-        n_comp=int(cfg.get("pca_n_comp", 50)),
-        num_init_labels=int(cfg.get("num_init_labels", 100)),
-        seed=int(cfg.get("random_seed", 42)))
-    labels_dir = os.path.join(out_dir, "pca_labels")
-    os.makedirs(labels_dir, exist_ok=True)
-    label_paths = []
-    for n, lab in enumerate(labels):
-        p = os.path.join(labels_dir, f"labels_{n}_pca.npy")
-        np.save(p, lab)
-        label_paths.append(p)
-    print(f"[spib-prep] wrote {len(label_paths)} PCA-KMeans label files "
-          f"({cfg.get('num_init_labels', 100)} initial states)")
+    # Initial state labels: compute them (PCA + KMeans), or reuse a shared set.
+    # Lags in a screening scan share one label set, so --labels-from points each
+    # scan sub-dir at the base run's pca_labels/ instead of recomputing them.
+    if a.labels_from:
+        src = os.path.abspath(a.labels_from)
+        label_paths = [os.path.join(src, f"labels_{n}_pca.npy")
+                       for n in range(len(colvar_paths))]
+        missing = [p for p in label_paths if not os.path.isfile(p)]
+        if missing:
+            raise SystemExit(f"ERROR: --labels-from {src} is missing {len(missing)} "
+                             f"label file(s), e.g. {os.path.basename(missing[0])}")
+        link = os.path.join(out_dir, "pca_labels")
+        if not os.path.exists(link):
+            os.symlink(src, link)       # analyze_spib.py reads pca_labels/ from the run dir
+        print(f"[spib-prep] reusing {len(label_paths)} labels from {src}")
+    else:
+        colvar_list = [np.load(p) for p in colvar_paths]
+        print(f"[spib-prep] colvar shapes: {colvar_list[0].shape} ... x{len(colvar_list)}")
+        labels, pca, proj = pca_kmeans_labels(
+            colvar_list,
+            n_comp=int(cfg.get("pca_n_comp", 50)),
+            num_init_labels=int(cfg.get("num_init_labels", 100)),
+            seed=int(cfg.get("random_seed", 42)))
+        labels_dir = os.path.join(out_dir, "pca_labels")
+        os.makedirs(labels_dir, exist_ok=True)
+        label_paths = []
+        for n, lab in enumerate(labels):
+            p = os.path.join(labels_dir, f"labels_{n}_pca.npy")
+            np.save(p, lab)
+            label_paths.append(p)
+        print(f"[spib-prep] wrote {len(label_paths)} PCA-KMeans label files "
+              f"({cfg.get('num_init_labels', 100)} initial states)")
 
     # auto-generate config.ini (absolute paths so SPIB can run from anywhere)
     template = cfg.get("config_template",
@@ -143,6 +162,10 @@ def main():
     for key in ("seed", "UpdateLabel", "SaveTrajResults"):
         if key in sp:
             overrides[("Other Controls", key)] = str(sp[key])
+    if a.dt is not None:
+        overrides[("Model Parameters", "dt")] = f"[{a.dt}]"
+    if a.beta is not None:
+        overrides[("Training Parameters", "beta")] = f"[{a.beta}]"
     out_ini = os.path.join(out_dir, "config.ini")
     write_config(template, out_ini,
                  [os.path.abspath(p) for p in colvar_paths],
@@ -155,21 +178,22 @@ def main():
     # TM's loader consumes this instead of re-deriving the file->temperature map.
     import re
     import json
-    pressures_cfg = cfg.get("pressures")   # optional list aligned with temps
-    manifest = []
-    for k, p in enumerate(colvar_paths):
-        m = re.search(r"colvar_\d+_(\d+)\.npy", os.path.basename(p))
-        T = int(m.group(1)) if m else None
-        # pressure: from an optional {temp: pressure} map in config, else 0
-        P = 0
-        if isinstance(pressures_cfg, dict) and T in pressures_cfg:
-            P = pressures_cfg[T]
-        manifest.append({"traj": k, "temp": T, "pressure": P,
-                         "file": os.path.basename(p)})
-    with open(os.path.join(out_dir, "tm_manifest.json"), "w") as fh:
-        json.dump({"spib_prefix": None, "trajectories": manifest}, fh, indent=2)
-    print(f"[spib-prep] wrote tm_manifest.json ({len(manifest)} trajectories) "
-          f"-> {out_dir}/tm_manifest.json")
+    if not a.labels_from:
+        pressures_cfg = cfg.get("pressures")   # optional list aligned with temps
+        manifest = []
+        for k, p in enumerate(colvar_paths):
+            m = re.search(r"colvar_\d+_(\d+)\.npy", os.path.basename(p))
+            T = int(m.group(1)) if m else None
+            # pressure: from an optional {temp: pressure} map in config, else 0
+            P = 0
+            if isinstance(pressures_cfg, dict) and T in pressures_cfg:
+                P = pressures_cfg[T]
+            manifest.append({"traj": k, "temp": T, "pressure": P,
+                             "file": os.path.basename(p)})
+        with open(os.path.join(out_dir, "tm_manifest.json"), "w") as fh:
+            json.dump({"spib_prefix": None, "trajectories": manifest}, fh, indent=2)
+        print(f"[spib-prep] wrote tm_manifest.json ({len(manifest)} trajectories) "
+              f"-> {out_dir}/tm_manifest.json")
     print(f"[spib-prep] done. Next: run SPIB with  test_model_advanced.py -config {out_ini}")
 
 
