@@ -31,16 +31,20 @@ done
 [ -n "$RUN_YAML" ] || { echo "usage: join_trajectories.sh <run.yaml> [--run-id ID] [--force]"
                               echo "       [--train | --output NAME --max-ns N]"; exit 1; }
 RUN_YAML="$(readlink -f "$RUN_YAML")"
-read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML" 2>/dev/null) || \
-  NAME="$("$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$RUN_YAML'))['name'])")"
-RUN_ID="${CLI_RUN_ID:-default}"
+SPEC="$("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")"
+FASTA="$(printf '%s' "$SPEC" | cut -f1)"
+CGMD="$(printf '%s' "$SPEC" | cut -f2)"
+NAME="$(printf '%s' "$SPEC" | cut -f3)"
+RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 BASE="$RUNS/$NAME/$RUN_ID/multitemp_aamd"
 [ -d "$BASE" ] || { echo "ERROR: no campaign at $BASE"; exit 1; }
+CFG="$RUNS/$NAME/$RUN_ID/config/sim.yaml"
+[ -f "$CFG" ] || { echo "ERROR: missing $CFG (initialise this run with init_run.sh)"; exit 1; }
 # --train: the training window as its own file, cut at train_ns
 if [ "$TRAIN" = "1" ]; then
   OUTNAME="${OUTNAME:-traj_train.nc}"
   if [ -z "$MAXNS" ]; then
-    MAXNS="$("$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$MODULE/config/sim.yaml')).get('train_ns',''))" 2>/dev/null)"
+    MAXNS="$("$MM" run -p "$ENV" python -c "import yaml;print(yaml.safe_load(open('$CFG')).get('train_ns',''))" 2>/dev/null)"
   fi
   [ -n "$MAXNS" ] || { echo "ERROR: --train needs train_ns in sim.yaml or --max-ns"; exit 1; }
 fi

@@ -14,8 +14,6 @@ source "$FRAMEWORK/shared/config.sh"
 export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"; ENV="$MODULE/tools/idp-env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
-CFG="$MODULE/config/amino.yaml"
-ensure_config "$CFG"
 
 RUN_YAML=""; CLI_RUN_ID=""; SUBMIT=0
 while [ $# -gt 0 ]; do
@@ -31,6 +29,8 @@ RUN_YAML="$(readlink -f "$RUN_YAML")"
 
 read FASTA CGMD NAME < <("$MM" run -p "$ENV" python "$HELPER" run-spec "$RUN_YAML")
 RUN_ID="$("$MM" run -p "$ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
+CFG="$RUNS/$NAME/$RUN_ID/config/amino.yaml"
+[ -f "$CFG" ] || { echo "ERROR: missing $CFG (initialise this run with init_run.sh)"; exit 1; }
 MT="$RUNS/$NAME/$RUN_ID/multitemp_aamd"
 OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/amino"
 [ -d "$MT" ] || { echo "ERROR: no multitemp_aamd at $MT (run module 3 first)"; exit 1; }

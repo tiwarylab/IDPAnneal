@@ -23,8 +23,6 @@ MM="$MAMBA_BIN"
 
 GMX_ENV="$MODULE/tools/gmx-env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"   # reuse run-spec/run-id
-CFG="$MODULE/config/sim.yaml"
-ensure_config "$CFG"
 
 RUN_YAML=""; CLI_RUN_ID=""; LOCAL=0
 while [ $# -gt 0 ]; do
@@ -45,6 +43,8 @@ ycfg () { "$MM" run -p "$GMX_ENV" python -c "import yaml;v=yaml.safe_load(open('
 read FASTA CGMD NAME < <("$MM" run -p "$GMX_ENV" python "$HELPER" run-spec "$RUN_YAML" 2>/dev/null || python3 "$HELPER" run-spec "$RUN_YAML")
 RUN_ID="$("$MM" run -p "$GMX_ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID" 2>/dev/null || python3 "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 RUN_ROOT="$RUNS/$NAME/$RUN_ID"
+CFG="$RUN_ROOT/config/sim.yaml"
+[ -f "$CFG" ] || { echo "ERROR: missing $CFG (initialise this run with init_run.sh)"; exit 1; }
 CENTERS_DIR="$RUN_ROOT/clustering"
 OUT="$RUN_ROOT/multitemp_aamd"
 [ -d "$CENTERS_DIR" ] || { echo "ERROR: no cluster centers at $CENTERS_DIR (run clustering first)"; exit 1; }

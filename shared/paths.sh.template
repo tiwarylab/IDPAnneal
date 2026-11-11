@@ -11,7 +11,7 @@ export IDPANNEAL_ROOT="${IDPANNEAL_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/..
 
 # Where per-system run outputs go: runs/<system>/<run_id>/<module>/
 # Point this at large/fast storage on a cluster.
-export RUNS="$IDPANNEAL_ROOT/runs"
+export RUNS="${RUNS:-$IDPANNEAL_ROOT/runs}"
 
 # micromamba (or conda) root prefix + binary.
 export MAMBA_ROOT_PREFIX="$HOME/micromamba"

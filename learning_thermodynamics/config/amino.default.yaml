@@ -21,7 +21,7 @@ selection: "not water"           # mdtraj selection matching the .nc atoms
 keep_frames: 4000                # cap frames per trajectory (or use keep_ns below)
 # keep_ns: 200                    # alternative: ns cap (needs frames_per_ns)
 # frames_per_ns: 20
-cv_frames_per_traj: 1000         # CV pass strides each traj to ~this many frames
+cv_frames_per_traj: 2000         # CV pass strides each traj to ~this many frames
 cache_trajs: true                # keep loaded trajectories in memory (~2 GB for 60x4000)
 
 # --- features + CV selection ---

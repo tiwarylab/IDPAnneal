@@ -29,7 +29,6 @@ export PATH="$(dirname "$MAMBA_BIN"):$PATH"
 MM="$MAMBA_BIN"
 GMX_ENV="$MODULE/tools/gmx-env"
 HELPER="$FRAMEWORK/conformation_pool_generation/helper.py"
-CFG="$MODULE/config/sim.yaml"
 
 RUN_YAML=""; CLI_RUN_ID=""; MAXRESUB=20; DRYRUN=0; EXTEND=0
 while [ $# -gt 0 ]; do
@@ -48,10 +47,15 @@ RUN_YAML="$(readlink -f "$RUN_YAML")"
 # config getter (list -> space-joined)
 ycfg () { "$MM" run -p "$GMX_ENV" python -c "import yaml;v=yaml.safe_load(open('$CFG'))['$1'];print(' '.join(map(str,v)) if isinstance(v,list) else v)"; }
 
-read FASTA CGMD NAME < <("$MM" run -p "$GMX_ENV" python "$HELPER" run-spec "$RUN_YAML")
+SPEC="$("$MM" run -p "$GMX_ENV" python "$HELPER" run-spec "$RUN_YAML")"
+FASTA="$(printf '%s' "$SPEC" | cut -f1)"
+CGMD="$(printf '%s' "$SPEC" | cut -f2)"
+NAME="$(printf '%s' "$SPEC" | cut -f3)"
 RUN_ID="$("$MM" run -p "$GMX_ENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 BASE="$RUNS/$NAME/$RUN_ID/multitemp_aamd"
 [ -d "$BASE" ] || { echo "ERROR: $BASE not found (run setup.sh first)"; exit 1; }
+CFG="$RUNS/$NAME/$RUN_ID/config/sim.yaml"
+[ -f "$CFG" ] || { echo "ERROR: missing $CFG (initialise this run with init_run.sh)"; exit 1; }
 TEMPS="$(ycfg temperatures)"
 
 # enumerate centers from the rep_* dirs that exist
