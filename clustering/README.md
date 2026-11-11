@@ -13,7 +13,7 @@ representative cluster-center structures that seed module 3 (multitemp_aamd).
    frame's source. CGMD dirs are discovered dynamically — both `hps-ss` and
    `hps_ss` are found regardless of the naming convention.
 2. **Filter** (optional): steric clash, peptide-bond geometry. Both off by default
-   (`enabled: false` in `config/clustering.yaml`).
+   (`enabled: false` in the run's `config/clustering.yaml`).
 3. **Features** (`feature_mode`):
    - `descriptors`: IDP descriptors (Rg, e2e, asphericity) + CV-filtered CB-CB
      distances (CB, CA for glycine). Default.
@@ -40,13 +40,13 @@ cd ../clustering && ./install.sh     # builds tools/env (CPU, no GPU)
 ## Run
 Uses the same per-sequence run file as module 1 (for system + run_id + cgmd):
 ```bash
-./run_module.sh AAQAA3.yaml                      # run_id = default
-./run_module.sh AAQAA3.yaml --run-id test_v1
-./run_module.sh AAQAA3.yaml --force              # replace existing clustering/ output
+./run_clustering.sh ../runs/AAQAA3/AAQAA3.yaml --run-id run_000
+./run_clustering.sh ../runs/AAQAA3/AAQAA3.yaml --run-id test_v1
+./run_clustering.sh ../runs/AAQAA3/AAQAA3.yaml --run-id run_000 --force   # replace existing clustering/ output
 ```
 Module 1 must have produced `conformation_pool/` for that (system, run_id) first.
 
-## Config (`config/clustering.yaml`)
+## Config (the run's `config/clustering.yaml`)
 | Key | Default | Description |
 |-----|---------|-------------|
 | `feature_mode` | `descriptors` | `descriptors` or `pca` |
@@ -62,7 +62,7 @@ Module 1 must have produced `conformation_pool/` for that (system, run_id) first
 | `filters.peptide_bond.enabled` | `false` | peptide bond geometry filter |
 
 To cluster in PCA space instead, copy `config/clustering_pca.template.yaml`
-over your working `config/clustering.yaml` (or just set `feature_mode: pca`).
+over the run's `config/clustering.yaml` (or just set `feature_mode: pca`).
 PCA selects for global-size extremes, so it is better suited to analysis than
 to seeding MD: its centers can be far more extended than the descriptor-based
 ones, and correspondingly more expensive to solvate.

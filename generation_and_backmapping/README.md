@@ -35,39 +35,33 @@ build_reference  ->  training.pkl   (MD observables + reaction-coordinate values
 | `build_reference.py` | Build the MD reference (`training.pkl`): per-frame radius of gyration, end-to-end distance, asphericity, secondary structure, and reaction-coordinate values, with provenance so matched frames can be recovered as structures. |
 | `sample_tm.py` | Generate reaction-coordinate samples from a trained model at the requested temperatures. |
 | `backmap.py` | Match generated samples to the nearest reference frame and write the generated ensemble. |
-| `run_generation.sh` | Orchestrator: build the reference, then sample and backmap for each model seed. |
+| `run_reference.sh` | Build the MD reference: `training.pkl`, or `validation.pkl` with `--validation`. CPU. |
+| `run_generation.sh` | Sample the trained model for each seed (`samples_seed<seed>/`). GPU. |
+| `run_backmap.sh` | Match each seed's samples to the reference and write `idpanneal_<seed>.pkl`. CPU. |
 
 ## Running
 
-```bash
-./run_generation.sh <run-file>                    # full pipeline
-./run_generation.sh <run-file> --emit-structures  # also write matched frames as trajectories
-./run_generation.sh <run-file> --skip-reference   # reuse an existing reference
-./run_generation.sh <run-file> --submit           # run as a batch job (GPU)
-```
-
-Sampling runs on GPU; the reference build and backmapping run on CPU. The module
-uses the `idp-env` environment from module 4. Without `--submit` everything runs
-inline, which on a login node means sampling falls back to CPU and takes several
-hours per temperature.
-
-### Running seeds in parallel
-
-`seeds:` in the config lists every trained TM seed to sample, and the stages run
-in sequence within one job. To spread them across jobs instead, build the shared
-reference once, then submit each seed separately:
+The module is three explicit stages (the reference is built once and reused;
+sampling is GPU, reference and backmap are CPU):
 
 ```bash
-./run_generation.sh <run-file> --run-id R --reference-only
-./run_generation.sh <run-file> --run-id R --seeds 0   --skip-reference --submit
-./run_generation.sh <run-file> --run-id R --seeds 42  --skip-reference --submit
-./run_generation.sh <run-file> --run-id R --seeds 123 --skip-reference --submit
+# 1. reference (training.pkl), once per run
+./run_reference.sh <system-file> --run-id R                 # [--submit] for a CPU batch job
+./run_reference.sh <system-file> --run-id R --validation    # validation.pkl (reads traj_joined.nc)
+
+# 2. sample the trained model(s) on GPU
+./run_generation.sh <system-file> --run-id R --seeds "0 42 123" --submit
+
+# 3. backmap each seed's samples to idpanneal_<seed>.pkl (CPU)
+./run_backmap.sh <system-file> --run-id R --seeds "0 42 123"   # [--emit-structures]
 ```
 
-`--seeds` overrides the config list and takes a space- or comma-separated set,
-so seeds can also be grouped. Each seed reads its own `tm_seed<N>/` model, and
+`--seeds` overrides the config `seeds:` list and takes a space- or
+comma-separated set. Each seed reads its own `tm_seed<N>/` model, and
 `sample_tm.py` seeds its sampler from that model's metadata, so the training and
-sampling seeds stay locked together.
+sampling seeds stay locked together. The module uses the `idp-env` environment
+from module 4. Keeping the three stages separate lets the seeds sample in
+parallel GPU jobs while the reference build and backmapping stay off the GPU.
 
 ## Output format
 
@@ -92,7 +86,7 @@ the state label (`spib_label`). The generated ensembles additionally carry
 
 ## Configuration
 
-`config/generation.yaml`. The main keys are the temperatures to generate at
+The run's `config/generation.yaml`. The main keys are the temperatures to generate at
 (`sample_temperatures`), the number of samples (`num_samples`), and the
 backmapping acceptance cutoff (`backmap_max_distance`). See `CONFIG.md` for the
 full list.

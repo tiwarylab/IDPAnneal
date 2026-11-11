@@ -22,17 +22,19 @@ reconstruct the model and map generated samples back to physical units.
 ## Running
 
 ```bash
-tm/run_tm.sh <run-file>
+tm/run_tm.sh <system-file> --run-id ID --seed 42 --submit
 ```
 
 Training runs on GPU (a batch script, `tm.sl`, is provided). The model reads each
-trajectory's temperature from `tm_manifest.json` rather than inferring it from
-file order, which keeps the temperature labels correct regardless of how the
-files are arranged.
+trajectory's temperature from `tm_manifest.json` rather than from file order, and
+takes its SPIB `file_prefix` from `promoted.json` (written by `promote_spib.sh`)
+rather than from `tm.yaml`, so the prefix always matches the promoted model.
+`--spib-prefix` may be given as a cross-check and errors if it disagrees with
+`promoted.json`. Promote a SPIB model before running this stage.
 
 ## Configuration
 
-`config/tm.yaml`. The main keys are the number of training `epochs`, the
+The run's `config/tm.yaml`. The main keys are the number of training `epochs`, the
 model capacity (`model_dim`, `num_resolutions`), and the temperature-conditioning
 range (`scaled_temperature_min`/`max`). Checkpoints are saved periodically
 (`checkpoint_interval`) in addition to a rolling latest checkpoint.

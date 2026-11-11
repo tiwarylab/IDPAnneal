@@ -10,7 +10,7 @@ coarse-grained conformation-pool generators, selected with `cgmd: hps-ss`.
 
 ## How it runs
 HPS-SS runs through the module orchestrator as the `cgmd: hps-ss` backend (see
-the module `README.md`): `run_module.sh` runs the coarse-grained simulation,
+the module `README.md`): `run_pool.sh` runs the coarse-grained simulation,
 prepares the trajectory, and backmaps it to all-atom with cg2all, producing
 `traj_AA.dcd` + `top_AA.pdb` in the run directory. The files here are the engine
 the orchestrator drives:

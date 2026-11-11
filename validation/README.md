@@ -20,20 +20,40 @@ Every figure works without `validation.pkl`, falling back to the training
 MD as the reference, so a system can be looked at before its longer MD has
 finished.
 
+The paired panels (Rg against temperature, the FES grid, the parity plots)
+compare the generated ensemble to the MD at each MD temperature, so the
+generated `sample_temperatures` (module 5) should include the MD temperatures. A
+generated temperature the MD never ran is shown on its own as interpolated /
+out-of-distribution (the open markers in `figure_rg_interp`); an MD temperature
+the generated ensemble does not cover is left out of the paired comparison.
+
 ## Building the reference pickles
 
 `training.pkl` and the generated ensembles come from module 5.
-`validation.pkl` is the same reference builder in projection mode, pointed
-at the longer MD:
+`validation.pkl` is the same reference builder in projection mode, over the
+run's longer MD (`traj_joined.nc`):
 
 ```bash
-generation_and_backmapping/build_reference.py <run-file> --validation \
-  --md-root <validation-MD> --out <...>/validation.pkl
+generation_and_backmapping/run_reference.sh <system.yaml> --run-id ID --validation
 ```
 
-In this mode the observables are computed from the validation
-trajectories, while the reaction-coordinate values and state labels come
-from applying the trained model to them.
+In this mode the observables are computed from the validation trajectories,
+while the reaction-coordinate values and state labels come from applying the
+trained model to them. It reads its scaler from `training.pkl`, so build the
+training reference first.
+
+By default `validation.pkl` covers the whole `traj_joined.nc`, which overlaps
+the training window. To build it from only the frames that training did not
+use, add `--hold-out-training`:
+
+```bash
+generation_and_backmapping/run_reference.sh <system.yaml> --run-id ID --validation --hold-out-training
+```
+
+Per cell it skips the first `len(traj_train.nc)` frames of `traj_joined.nc`
+(the training window), so `validation.pkl` shares no frames with
+`training.pkl`. (`skip_frames` in the config does the same thing with an
+explicit frame count.)
 
 When a lag or beta scan has left several SPIB runs in one directory, set
 `spib_prefix` in `generation.yaml` to the one the model was trained on --
@@ -47,8 +67,26 @@ helpers.py     loading and summarising, shared by every figure
 style.py       colours, colormaps and type scale
 figures/       one module per figure family -- see figures/README.md
 notebooks/     a worked example over a real run
+validation_figs.py  render every figure family for one run, headless (no notebook)
 legacy/        the notebooks these modules replaced (untracked)
 ```
+
+## Headless rendering
+
+`validation_figs.py` runs the figure families over one run without a notebook,
+writing PNGs to `<gen-dir>/validation_figs/`. Each family is guarded on its own,
+and the MD/generated temperature overlap is reported so a thin paired comparison
+is obvious:
+
+```bash
+"$MAMBA_BIN" run -p learning_thermodynamics/tools/idp-env \
+  python validation/validation_figs.py \
+    --gen-dir <run>/generation_and_backmapping --label NAME \
+    --seeds 0,42,123 --first-resid 1 [--resid-range LO-HI]
+```
+
+`--seeds` lists the seeds present as `idpanneal_<seed>.pkl`; `--first-resid` /
+`--resid-range` are residue NUMBERS, as in the figure modules.
 
 ## helpers.py
 

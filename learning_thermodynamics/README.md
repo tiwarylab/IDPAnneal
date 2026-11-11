@@ -41,10 +41,18 @@ stages and shared with module 5. It contains both the CPU featurization tools
 ## Running
 
 ```bash
-amino/run_amino.sh <run-file>     # AMINO
-spib/run_spib.sh   <run-file>     # SPIB
-tm/run_tm.sh       <run-file>     # ThermoMaps training
+amino/run_amino.sh   <system-file> --run-id ID     # AMINO
+spib/run_spib.sh     <system-file> --run-id ID     # SPIB: trains every lag under screening_dt/
+spib/promote_spib.sh <system-file> --run-id ID --from screening_dt/dt_<N>   # choose one model
+tm/run_tm.sh         <system-file> --run-id ID     # ThermoMaps training
 ```
+
+SPIB always screens: `run_spib.sh` trains every lag in `spib.yaml`'s `dt` list
+into its own `screening_dt/dt_<N>/` and (unless `--no-analysis`) analyses each,
+writing `screening_dt/summary.txt` (`dt | states`). Nothing is promoted
+automatically — pick a lag with `promote_spib.sh --from screening_dt/dt_<N>`,
+which places the chosen model in `spib/` and writes `promoted.json`. `run_tm.sh`
+then reads `file_prefix` from `promoted.json` rather than from `tm.yaml`.
 
 Each stage takes `--run-id ID`. AMINO and TM run inline by default and take
 `--submit` to run as a batch job instead; SPIB submits by default and takes
@@ -73,9 +81,9 @@ the `medium` QOS; `default` caps at 4.
 
 ## Configuration
 
-Each stage has its own config: `config/amino.yaml`, `config/spib.yaml`, and
-`config/tm.yaml`. See the stage READMEs and the top-level `CONFIG.md` for all
-keys.
+Each stage reads its config from the run's own `config/` (`amino.yaml`,
+`spib.yaml`, `tm.yaml`), copied from the module defaults at run creation. See the
+stage READMEs and the top-level `CONFIG.md` for all keys.
 
 AMINO, SPIB, and ThermoMaps are established methods from the Tiwary group,
 integrated here; the stage directories include their implementations so the

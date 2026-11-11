@@ -85,8 +85,21 @@ runs/<system>/<run_id>/
   generation_and_backmapping/
 ```
 
-Each module has an orchestrator script that takes a **run file** (a short YAML
-naming the system and its inputs) and resolves these paths automatically.
+Each run also keeps its own `config/` (one YAML per stage), copied from the
+module defaults when the run is created and edited to tune that run:
+
+```
+runs/<system>/<run_id>/
+  config/                    per-run stage configs (edit these)
+  conformation_pool/  clustering/  multitemp_aamd/
+  learning_thermodynamics/   amino/  spib/  tm/
+  generation_and_backmapping/
+```
+
+Create a system and its first run with `new_run.sh`, and add further runs with
+`init_run.sh`. Each module's orchestrator then takes the **system file** (a short
+YAML naming the FASTA and the module-1 choices) plus `--run-id`, and resolves the
+run's paths and `config/` automatically.
 
 ## Repository layout
 
@@ -94,6 +107,8 @@ naming the system and its inputs) and resolves these paths automatically.
 IDPAnneal/
   README.md                       this file
   CONFIG.md                       complete configuration reference
+  new_run.sh                      create a system and its first run
+  init_run.sh                     add a run to an existing system
   shared/
     paths.sh.template             framework-wide locations (copy to paths.sh)
   conformation_pool_generation/   module 1
@@ -186,34 +201,40 @@ share a single environment (`idp-env`).
 
 ## Running the pipeline
 
-Each module is run through its orchestrator with a run file. Start from the
-template and point it at your FASTA:
+Create a system and its first run from a FASTA, then run each module's
+orchestrator against the system file with `--run-id`:
 
 ```bash
-# define a run
-mkdir -p runs/MyProtein
-cp MyProtein.fasta runs/MyProtein/
-cp conformation_pool_generation/run.template.yaml runs/MyProtein/MyProtein.yaml
-# then edit MyProtein.yaml: set `fasta:`, and pick `msa_depths` / `cgmd`
+# create a system (named from the FASTA header) + its first run (run_000)
+./new_run.sh MyProtein.fasta --msa-depths "8,16" --cgmd calvados
+#   -> runs/MyProtein/{MyProtein.fasta, MyProtein.yaml}, and run_000/config/
+#   omit --msa-depths to skip ColabFold; omit --cgmd to skip the CG half
+./init_run.sh runs/MyProtein/MyProtein.yaml            # a further run -> run_001/config/
+RUN=runs/MyProtein/MyProtein.yaml ; ID=run_000
 
 # 1. conformation pool   (stage: colabfold | cgmd | all; default all)
-conformation_pool_generation/run_module.sh runs/MyProtein/MyProtein.yaml all
+conformation_pool_generation/run_pool.sh $RUN --run-id $ID all            # inline
+#   add --submit to run it as a GPU batch job (log -> the run's conformation_pool/)
 
 # 2. clustering
-clustering/run_module.sh runs/MyProtein/MyProtein.yaml
+clustering/run_clustering.sh $RUN --run-id $ID
 
 # 3. multi-temperature MD
-multitemp_aamd/setup.sh runs/MyProtein/MyProtein.yaml           # build rep_*/T_*/
-sbatch <run_dir>/multitemp_aamd/prep_array.sl                   # GROMACS prep; setup.sh prints this path
-multitemp_aamd/launch_campaign.sh runs/MyProtein/MyProtein.yaml # submit + resume production
+multitemp_aamd/setup.sh $RUN --run-id $ID                     # build rep_*/T_*/
+sbatch runs/MyProtein/$ID/multitemp_aamd/prep_array.sl        # GROMACS prep; setup.sh prints this path
+multitemp_aamd/launch_campaign.sh $RUN --run-id $ID           # submit + resume production
+multitemp_aamd/join_trajectories.sh $RUN --run-id $ID --train # traj_train.nc (then without --train for traj_joined.nc)
 
 # 4. learning thermodynamics
-learning_thermodynamics/amino/run_amino.sh runs/MyProtein/MyProtein.yaml   # AMINO
-learning_thermodynamics/spib/run_spib.sh   runs/MyProtein/MyProtein.yaml   # SPIB
-learning_thermodynamics/tm/run_tm.sh       runs/MyProtein/MyProtein.yaml   # ThermoMaps
+learning_thermodynamics/amino/run_amino.sh   $RUN --run-id $ID             # AMINO
+learning_thermodynamics/spib/run_spib.sh     $RUN --run-id $ID             # SPIB: trains every lag under screening_dt/
+learning_thermodynamics/spib/promote_spib.sh $RUN --run-id $ID --from screening_dt/dt_10   # choose one
+learning_thermodynamics/tm/run_tm.sh         $RUN --run-id $ID --seed 42 --submit          # ThermoMaps
 
 # 5. generation and backmapping
-generation_and_backmapping/run_generation.sh runs/MyProtein/MyProtein.yaml
+generation_and_backmapping/run_reference.sh  $RUN --run-id $ID                     # training.pkl
+generation_and_backmapping/run_generation.sh $RUN --run-id $ID --seeds 42 --submit # TM samples
+generation_and_backmapping/run_backmap.sh    $RUN --run-id $ID --seeds 42          # idpanneal_42.pkl
 ```
 
 The system name comes from the FASTA header, not from the run file or its name:
@@ -227,22 +248,24 @@ requires `setup.sh` and the prep array to have run first.
 
 ### What a run directory records
 
-Alongside its outputs, each run keeps a copy of what produced it:
+Each run carries both its live configs and a snapshot of what produced each
+output:
 
 ```
 runs/MyProtein/<run_id>/
-├── run.used.yaml                  the run file this run was launched with
+├── config/                        the live per-run configs (edit to tune the run)
+│   ├── colabfold.yaml  calvados.yaml  hpsss.yaml  clustering.yaml  sim.yaml
+│   └── amino.yaml  spib.yaml  tm.yaml  generation.yaml
+├── run.used.yaml                  the system file this run was launched with
 ├── conformation_pool/
-│   ├── colabfold.used.yaml        the configs that stage read
+│   ├── colabfold.used.yaml        the config that stage actually read
 │   └── calvados.used.yaml
-├── clustering/
-│   └── clustering.used.yaml
 └── ...
 ```
 
-These are written automatically. Because `--run-id` overrides the run file's
-own `run_id:`, and because configs are per-user working copies, the settings
-behind a result are not otherwise recoverable from the run directory alone.
+`config/` is what the next stage will read; each `*.used.yaml` is the snapshot a
+stage copied beside its output. They differ only if a config is edited between
+two stages of the same run, so the settings behind a result stay recoverable.
 
 Each module's README documents its specific inputs, outputs, configuration, and
 batch-submission script. All configuration keys are described in
@@ -250,8 +273,10 @@ batch-submission script. All configuration keys are described in
 
 ## Configuration
 
-Behaviour is controlled entirely by YAML config files (one per stage) plus the
-run file. Nothing is hard-coded per system. See [`CONFIG.md`](CONFIG.md) for a
+Behaviour is controlled entirely by YAML config files plus the system file.
+Nothing is hard-coded per system. Each run's configs live in
+`runs/<system>/<run_id>/config/` (copied from the module `config/*.default.yaml`
+at run creation); edit those to tune a run. See [`CONFIG.md`](CONFIG.md) for a
 complete reference; the keys most often tuned per system are:
 
 - **AMINO** — the number of collective variables and order parameters
