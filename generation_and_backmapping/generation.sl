@@ -5,36 +5,28 @@
 #SBATCH -N 1
 #SBATCH -n 4
 #SBATCH --gres=gpu:nvidia_l40s:1
-#SBATCH --exclude=ihccs418,ihccs427   # bad L40S GPUs (remove when fixed)
 #SBATCH --time=0-11:59:59
 #SBATCH --output=slurm_%j.out
 #SBATCH --error=slurm_%j.err
-# TM generation + backmapping. Sampling uses the GPU; reference build + backmap
-# are CPU but run here too for a single-job pipeline. Pass run.yaml as $1.
-# own micromamba lockfile per job: the default lives on shared storage
-# and dozens of simultaneous jobs contend for it
-export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"
+# TM sampling (GPU). run_generation.sh exports IDPANNEAL_ROOT and passes the
+# run.yaml (plus --run-id / --seeds) as "$@", re-invoked inline here.
+export XDG_CACHE_HOME="${TMPDIR:-/tmp}/mamba_cache_${SLURM_JOB_ID:-$$}"   # per-job micromamba lockfile
 mkdir -p "$XDG_CACHE_HOME"
 trap 'rm -rf "$XDG_CACHE_HOME"' EXIT
 set -uo pipefail
 export PYTHONUNBUFFERED=1
-# locate this module's run script relative to the submitted template copy, or via
-# IDPANNEAL_ROOT if exported; run_generation.sh sources shared/paths.sh.
-GEN_DIR="${IDPANNEAL_ROOT:+$IDPANNEAL_ROOT/generation_and_backmapping}"
-GEN_DIR="${GEN_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+: "${IDPANNEAL_ROOT:?set IDPANNEAL_ROOT (run_generation.sh exports it on submit)}"
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
 
-# refuse a node whose GPU cannot be used, before the hours of work below.
-# Also catches no-GPU-visible, which would silently fall back to CPU.
-PROBE="${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/shared/gpu_probe.sh"
+# refuse a node whose GPU cannot create a context before sampling.
+PROBE="$IDPANNEAL_ROOT/shared/gpu_probe.sh"
 if [ -f "$PROBE" ]; then
     . "$PROBE"
-    . "${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/shared/paths.sh"
-    gpu_probe_or_exit "$MAMBA_BIN" \
-        "${IDPANNEAL_ROOT:-/beacon-projects/intrepid/IDPAnneal_v1}/learning_thermodynamics/tools/idp-env" torch
+    . "$IDPANNEAL_ROOT/shared/paths.sh"
+    gpu_probe_or_exit "$MAMBA_BIN" "$IDPANNEAL_ROOT/learning_thermodynamics/tools/idp-env" torch
 fi
-RUNFILE="${1:?pass run.yaml}"
-shift
-bash "$GEN_DIR/run_generation.sh" "$RUNFILE" "$@"
+
+[ $# -ge 1 ] || { echo "pass the run.yaml path (plus any --run-id / --seeds)"; exit 1; }
+bash "$IDPANNEAL_ROOT/generation_and_backmapping/run_generation.sh" "$@"
 echo "=== generation.sl done ==="
