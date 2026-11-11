@@ -157,8 +157,10 @@ cd IDPAnneal
 
 # 1. set your cluster's locations
 cd shared && cp paths.sh.template paths.sh && vim paths.sh   # vim, or nano / your editor
-#    set RUNS (large storage), and MAMBA_BIN=<prefix>/bin/micromamba
+#    set MAMBA_BIN=<prefix>/bin/micromamba (required).
 #    (if you already have conda, point MAMBA_BIN at your conda binary instead)
+#    RUNS defaults to <repo>/runs; set it to large storage if runs/ shouldn't live in the repo.
+#    Optional: COLABFOLD_TAG / OPENMM_CUDA_VERSION if you need to pin CUDA builds.
 cd ..
 
 # 2. build each module's environment (once per module). The lighter modules
