@@ -3,7 +3,7 @@
   - The simulation will be restarted from the equilibration step via loadCheckpoint().
   - Checkpoint will be save for restart.
   - 2 places should be changed to run on different systems:
-        i)  top = load_file('filename.top', xyz='filename.gro'
+        i)  gro = app.GromacsGroFile('filename.gro'); top = app.GromacsTopFile('filename.top', periodicBoxVectors=gro.getPeriodicBoxVectors(), includeDir='.')
         ii) pro = load('filename.gro')
   - quick check: `python run_omm.py -h` for input arguments
 '''
@@ -15,11 +15,7 @@ import re
 # OpenMM imports
 import openmm as mm
 import openmm.app as app
-
-# ParmEd imports
-from parmed import load_file
-from parmed import gromacs
-from parmed import unit as u
+import openmm.unit as u
 
 # MDTraj imports
 from mdtraj import load, reporters
@@ -42,10 +38,10 @@ def check_file(fname):
     return fname
 
 if __name__=='__main__':
-    
+
     warnings.filterwarnings("ignore",message="Torsion with 0-periodicity is being omitted.*")
-    
-    
+
+
     parser = argparse.ArgumentParser(description='OpenMM production run')
     parser.add_argument('-t', '--runTime', type=float,
                         help='Simulation time in nanoseconds', default=1)
@@ -53,7 +49,7 @@ if __name__=='__main__':
                         help='Name of the fileroot prepared in gromacs')
     parser.add_argument('-temp', type=float,
                         help='Temperature of the bath', default=300)
-    
+
     parser.add_argument('-restart_type', type=str,
                         choices=['checkpoint', 'state'],
                         help='Restart from binary checkpoint or XML state.\nDefaults to state_latest.chk/xml if present, otherwise uses -restart_file.',
@@ -71,8 +67,8 @@ if __name__=='__main__':
     #                     help='previous index, e.g. traj0.nc', default=0)
     # parser.add_argument('-idx2', type=int,
     #                     help='current index, e.g. traj1.nc', default=1)
-    
-    
+
+
     args = parser.parse_args()
     runTime = args.runTime
     fileroot = args.fileroot
@@ -81,14 +77,15 @@ if __name__=='__main__':
     temperature = args.temp
     restart_type = args.restart_type
     restart_file = args.restart_file
-    
-    
+
+
     # Load the Gromacs files
     print('Loading Gromacs files ...')
-    gromacs.GROMACS_TOPDIR = '.'
-    top = load_file('%s.top' % fileroot,
-                    xyz='%s.gro' % fileroot)
-    
+    gro = app.GromacsGroFile('%s.gro' % fileroot)
+    top = app.GromacsTopFile('%s.top' % fileroot,
+                             periodicBoxVectors=gro.getPeriodicBoxVectors(),
+                             includeDir='.')
+
     # Create the OpenMM system
     print('Creating OpenMM System ...')
     system = top.createSystem(nonbondedMethod=app.PME,
@@ -98,23 +95,23 @@ if __name__=='__main__':
 
     # # Add Pressure Coupling
     # system.addForce(mm.MonteCarloBarostat(1*u.bar, temperature*u.kelvin))
-    
+
     # Create the integrator to do Langevin dynamics
     integrator = mm.LangevinMiddleIntegrator(
         temperature * u.kelvin,       # Temperature of heat bath
         1.0 / u.picoseconds,  # Friction coefficient
         4.0 * u.femtoseconds,  # Time step
     )
-    
+
     # Define the platform to use; CUDA, OpenCL, CPU, or Reference.
     # Or do not specify the platform to use the default (fastest) platform
     platform = mm.Platform.getPlatformByName('CUDA')
     # Use mixed single/double precision
     properties = dict(CudaPrecision='mixed')
-    
+
     # Create the Simulation object
     sim = app.Simulation(top.topology, system, integrator, platform, properties)
-    
+
     if restart_type == 'checkpoint':
 
         # state_latest.chk always wins if present; -restart_file is only
@@ -131,7 +128,7 @@ if __name__=='__main__':
 
         print(f'Restarting from checkpoint: {restart_file}')
         sim.loadCheckpoint(restart_file)
-    
+
     elif restart_type == 'state':
 
         if restart_file is None:
@@ -144,7 +141,7 @@ if __name__=='__main__':
 
         print(f'Restarting from XML state: {restart_file}')
         sim.loadState(restart_file)
-    
+
     # Set up the reporters to report energies and coordinates every 100 steps
     state_reporter_output_file = check_file("thermo1.out")
     sim.reporters.append(
@@ -152,7 +149,7 @@ if __name__=='__main__':
                               kineticEnergy=True, temperature=True, volume=True,separator='\t|\t',
                               density=True, speed=True)
     )
-    
+
     # saving the whole system (WITH water) using DCDReporter from OMM.
     # Off by default -- the analysis pipeline uses the no-water .nc below, and the
     # full-system DCD is the dominant disk cost (~150x an .nc frame). Enable only
@@ -166,15 +163,15 @@ if __name__=='__main__':
         print(f'water DCD: ON, every {dcd_every_ns} ns -> {dcd_file_name}')
     else:
         print('water DCD: OFF (set SAVE_WATER_DCD=1 to enable)')
-    
+
     # using NetCDFReporter from mdtraj to select a subset of the system to write into the trajectory
     # freq_save2nc = int(0.05*freq_save)  # 250k x 0.05 x 4fs = 50 ps
-    
+
     pro = load('%s.gro' % fileroot)
     traj_file_name = check_file("traj1.nc")
     sim.reporters.append(reporters.NetCDFReporter(traj_file_name, int(0.05 * freq_save), atomSubset=pro.topology.select("not water")))
-    
-    
+
+
     # Save the binary checkpoint every 1 ns (sufficient for restart).
     sim.reporters.append(app.CheckpointReporter('state_latest.chk', freq_save))
     # XML state is OFF by default (roughly doubles checkpoint storage; the .chk
@@ -192,7 +189,7 @@ if __name__=='__main__':
     print(f'state reporter file name : {state_reporter_output_file}')
     print('\n\n')
 
-    
+
     # Step accounting for production.
     #
     # The checkpoint we load may be EITHER the equilibration end state
@@ -229,5 +226,5 @@ if __name__=='__main__':
         sim.saveState('state_latest.xml')
 
     os.system(f"touch {args.finished_marker}")
-    
+
     print('Done!')

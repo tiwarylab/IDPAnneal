@@ -1,117 +1,253 @@
-'''
-  - Ater preparing the system in Gromacs, run 50ns equilibration simulation in OpenMM to make sure the files loaded from Gromacs work properly.
-  - Checkpoint will be save for production run.
-  - 2 places should be changed to run on different systems:
-        i)  top = load_file('filename.top', xyz='filename.gro'
-        ii) pro = load('filename.gro')
-'''
+"""
+run_equilibrate.py
+==================
+OpenMM equilibration for IDPAnneal multi-temperature MD.
 
+Protocol:
+  1. Energy minimization with heavy-atom positional restraints
+     (5 kcal/mol/Å²) — holds the starting structure while solvent
+     relaxes around it.
+  2. Gradual heating: 100 K → target T in 50 K steps, 500 ps each,
+     with heavy-atom restraints still active (5 kcal/mol/Å²).
+  3. 5 ns NVT at target T with reduced restraints (1 kcal/mol/Å²)
+     — slow release of the protein.
+  4. 5 ns NVT at target T with all restraints removed — free
+     equilibration before production.
+
+Preemption handling:
+  - stage_equil.txt records the last completed stage (1-4).
+  - state_latest.chk is saved after each stage.
+  - On restart, completed stages are skipped and state_latest.chk
+    is loaded with the correct kheavy for the current stage.
+  - On completion, state0.chk is written (production.sl checks for
+    this to skip re-equilibration on requeue).
+"""
 
 import argparse
-
+import os
+import sys
 import warnings
 warnings.filterwarnings("ignore")
 
-# OpenMM imports
 import openmm as mm
 import openmm.app as app
-
-# ParmEd imports
-from parmed import load_file
-from parmed import gromacs
-from parmed import unit as u
-
-# MDTraj imports
+import openmm.unit as u
 from mdtraj import load, reporters
 
-parser = argparse.ArgumentParser(description='OpenMM equilibration run')
-parser.add_argument('-t', '--runTime', type=float,
-                    help='simulation time in ns', default=1)
-parser.add_argument('-f', '--fileroot', type=str,
-                    help='name of the fileroot prepared in gromacs')
-parser.add_argument('-temp', '--temperature', type=float,
-                    help='temp in K', default=300)
-
+# --------------------------------------------------------------------------- #
+# Args
+# --------------------------------------------------------------------------- #
+parser = argparse.ArgumentParser(description='OpenMM staged NVT equilibration')
+parser.add_argument('-f', '--fileroot', type=str, required=True,
+                    help='fileroot for <fileroot>.top and <fileroot>.gro')
+parser.add_argument('-temp', '--temperature', type=float, default=300,
+                    help='target temperature in K (default: 300)')
+parser.add_argument('-t', '--runTime', type=float, default=10,
+                    help='kept for compatibility; actual time is fixed by protocol')
 args = parser.parse_args()
-runTime = args.runTime
-fileroot = args.fileroot
+fileroot    = args.fileroot
 temperature = args.temperature
 
-# Load the Gromacs files
-print('Loading Gromacs files...')
-gromacs.GROMACS_TOPDIR = '.'
-top = load_file('%s.top' % fileroot,
-                xyz='%s.gro' % fileroot)
+# --------------------------------------------------------------------------- #
+# Time-step and stage lengths
+# --------------------------------------------------------------------------- #
+DT_FS        = 4.0
+STEPS_PER_NS = int(1e6 / DT_FS)         # 250 000 steps / ns
+SAVE_FREQ    = STEPS_PER_NS             # checkpoint / traj every 1 ns
+THERMO_FREQ  = 1000
 
-# Create the OpenMM system
-print('Creating OpenMM System')
-system = top.createSystem(nonbondedMethod=app.PME,
-                          nonbondedCutoff=9.0 * u.angstroms,
-                          constraints=app.HBonds,
-                          hydrogenMass=1.5 * u.amu,
-                          )
+HEAT_STEP_K  = 50.0                     # K per heating increment
+HEAT_NS      = 0.5                      # ns per heating step
+HEAT_STEPS   = int(HEAT_NS * STEPS_PER_NS)
+REST5_STEPS  = 5 * STEPS_PER_NS        # stage 3: 5 ns restrained
+FREE5_STEPS  = 5 * STEPS_PER_NS        # stage 4: 5 ns free
 
-# Create the integrator to do Langevin dynamics
-integrator = mm.LangevinMiddleIntegrator(
-    temperature * u.kelvin,       # Temperature of heat bath
-    1.0 / u.picoseconds,  # Friction coefficient
-    4.0 * u.femtoseconds,  # Time step
+STAGE_FILE   = 'stage_equil.txt'
+
+# --------------------------------------------------------------------------- #
+# Stage-aware restart
+# --------------------------------------------------------------------------- #
+resume_stage = 0
+if os.path.exists(STAGE_FILE):
+    val = open(STAGE_FILE).read().strip()
+    if val == 'done':
+        print('Equilibration already complete (state0.chk exists). Exiting.')
+        sys.exit(0)
+    try:
+        resume_stage = int(val)
+        print(f'[restart] resuming after stage {resume_stage} '
+              f'(loading state_latest.chk)')
+    except ValueError:
+        resume_stage = 0
+
+# --------------------------------------------------------------------------- #
+# 1. Load GROMACS files
+# --------------------------------------------------------------------------- #
+print('Loading GROMACS files...')
+gro = app.GromacsGroFile(f'{fileroot}.gro')
+top = app.GromacsTopFile(f'{fileroot}.top',
+                         periodicBoxVectors=gro.getPeriodicBoxVectors(),
+                         includeDir='.')
+
+# --------------------------------------------------------------------------- #
+# 2. Build the OpenMM system (NVT)
+# --------------------------------------------------------------------------- #
+print('Creating OpenMM system...')
+system = top.createSystem(
+    nonbondedMethod=app.PME,
+    nonbondedCutoff=9.0 * u.angstroms,
+    constraints=app.HBonds,
+    hydrogenMass=1.5 * u.amu,
 )
 
-# Define the platform to use; CUDA, OpenCL, CPU, or Reference.
-# Or do not specify the platform to use the default (fastest) platform
-platform = mm.Platform.getPlatformByName('CUDA')
-# Use mixed single/double precision
-properties = dict(CudaPrecision='mixed')
+# --------------------------------------------------------------------------- #
+# 3. Positional restraints on protein heavy atoms (kheavy global parameter)
+# --------------------------------------------------------------------------- #
+AA = {'ALA','ASP','CYS','GLU','PHE','GLY','HIS','ILE','LYS','LEU',
+      'MET','ARG','PRO','GLN','ASN','SER','THR','VAL','TRP','TYR'}
 
-# Create the Simulation object
+import re as _re
+restraint = mm.CustomExternalForce(
+    'kheavy * periodicdistance(x, y, z, x0, y0, z0)^2'
+)
+restraint.addGlobalParameter('kheavy', 0.0)
+restraint.addPerParticleParameter('x0')
+restraint.addPerParticleParameter('y0')
+restraint.addPerParticleParameter('z0')
+
+heavy_indices = []
+for res in top.topology.residues():
+    if res.name in AA:
+        for atom in res.atoms():
+            if not _re.search(r'H', atom.name):
+                pos = gro.positions[atom.index].value_in_unit(u.nanometers)
+                restraint.addParticle(atom.index, pos)
+                heavy_indices.append(atom.index)
+
+system.addForce(restraint)
+print(f'  positional restraints on {len(heavy_indices)} protein heavy atoms')
+
+def k_val(kcal):
+    """Convert kcal/mol/Å² to kJ/mol/nm² for OpenMM."""
+    return (kcal * u.kilocalories_per_mole / u.angstroms**2).value_in_unit(
+        u.kilojoules_per_mole / u.nanometers**2)
+
+K5 = k_val(5.0)   # stage 1 + heating
+K1 = k_val(1.0)   # stage 3
+K0 = 0.0          # stage 4
+
+# --------------------------------------------------------------------------- #
+# 4. Integrator + simulation (start at 100 K)
+# --------------------------------------------------------------------------- #
+start_T = 100.0
+integrator = mm.LangevinMiddleIntegrator(
+    start_T * u.kelvin,
+    1.0 / u.picoseconds,
+    DT_FS * u.femtoseconds,
+)
+
+platform   = mm.Platform.getPlatformByName('CUDA')
+properties = {'CudaPrecision': 'mixed'}
 sim = app.Simulation(top.topology, system, integrator, platform, properties)
 
-# Set the particle positions
-sim.context.setPositions(top.positions)
+# --------------------------------------------------------------------------- #
+# 5. Set positions or load checkpoint
+# --------------------------------------------------------------------------- #
+sim.context.setPositions(gro.positions)
+if resume_stage > 0 and os.path.exists('state_latest.chk'):
+    sim.loadCheckpoint('state_latest.chk')
+    print(f'  loaded state_latest.chk')
 
-# Print potential energy at time=0
-state = sim.context.getState(getEnergy=True, getForces=True)
-print(state.getPotentialEnergy())
+# --------------------------------------------------------------------------- #
+# 6. Reporters
+# --------------------------------------------------------------------------- #
+sim.reporters.append(app.StateDataReporter(
+    'thermo_equil.out', THERMO_FREQ,
+    step=True, potentialEnergy=True, kineticEnergy=True,
+    temperature=True, volume=True, density=True, speed=True
+))
+# no full-system DCD: traj_equil.nc (protein only) is what gets read
 
-# Minimize the energy
-print('Minimizing energy')
-sim.minimizeEnergy(maxIterations=500)
-
-# Set up the reporters to report energies and coordinates every 100 steps
-sim.reporters.append(
-    app.StateDataReporter('thermo0.out', 1000, step=True, potentialEnergy=True,
-                          kineticEnergy=True, temperature=True, volume=True,
-                          density=True, speed=True)
-)
-
-# saving the whole system usning DCDReporter from OMM
-freq_save = 250000  # 250k x 4fs = 1000 ps = 1ns
-# no full-system DCD: the protein-only .nc is what gets read, and the
-# DCD was ~13 MB per directory that nothing used
-
-# using NetCDFReporter from mdtraj to select a subset of the system to write into the trajectory
-# freq_save2nc = 50000    # 50k x 4fs = 200 ps
-pro = load('%s.gro' % fileroot)
+pro = load(f'{fileroot}.gro')
 sim.reporters.append(reporters.NetCDFReporter(
-    'traj0.nc', 0.2 * freq_save, atomSubset=pro.topology.select("not water")))
+    'traj_equil.nc', SAVE_FREQ,
+    atomSubset=pro.topology.select('not water')
+))
+sim.reporters.append(app.CheckpointReporter('state_latest.chk', SAVE_FREQ))
 
+# --------------------------------------------------------------------------- #
+# 7. STAGE 1 — minimization (5 kcal/mol/Å²)
+# --------------------------------------------------------------------------- #
+if resume_stage < 1:
+    print(f'\n--- Stage 1: minimization (heavy-atom restraints 5 kcal/mol/Å²) ---')
+    sim.context.setParameter('kheavy', K5)
+    sim.minimizeEnergy(maxIterations=1000)
+    state = sim.context.getState(getEnergy=True)
+    print(f'  Ep after minimization: {state.getPotentialEnergy()}')
+    sim.saveCheckpoint('state_latest.chk')
+    open(STAGE_FILE, 'w').write('1')
+else:
+    print(f'[restart] skipping stage 1 (already done)')
+    sim.context.setParameter('kheavy', K5)
 
-# Save the checkpoint every 1ns
-sim.reporters.append(app.CheckpointReporter('checkpnt0.chk', 250000))
+# --------------------------------------------------------------------------- #
+# 8. STAGE 2 — gradual heating 100 K → target T (500 ps/step, 5 kcal/mol/Å²)
+# --------------------------------------------------------------------------- #
+if resume_stage < 2:
+    print(f'\n--- Stage 2: gradual heating {start_T:.0f} K → {temperature:.0f} K '
+          f'({HEAT_NS} ns / {HEAT_STEP_K:.0f} K step) ---')
+    sim.context.setVelocitiesToTemperature(start_T * u.kelvin)
+    T = start_T
+    while T < temperature:
+        T_next = min(T + HEAT_STEP_K, temperature)
+        integrator.setTemperature(T_next * u.kelvin)
+        sim.context.setVelocitiesToTemperature(T_next * u.kelvin)
+        sim.step(HEAT_STEPS)
+        state = sim.context.getState(getEnergy=True)
+        print(f'  heated to {T_next:.0f} K | Ep = {state.getPotentialEnergy()}')
+        T = T_next
+    sim.saveCheckpoint('state_latest.chk')
+    open(STAGE_FILE, 'w').write('2')
+else:
+    print(f'[restart] skipping stage 2 (already done)')
+    integrator.setTemperature(temperature * u.kelvin)
+    sim.context.setParameter('kheavy', K5)
 
-# Save XML state every 1ns
-sim.reporters.append(app.CheckpointReporter(
-    'state_checkpnt0.xml', 250000, writeState=True))
+# --------------------------------------------------------------------------- #
+# 9. STAGE 3 — 5 ns NVT at target T, reduced restraints (1 kcal/mol/Å²)
+# --------------------------------------------------------------------------- #
+if resume_stage < 3:
+    print(f'\n--- Stage 3: 5 ns NVT at {temperature:.0f} K '
+          f'(reduced restraints 1 kcal/mol/Å²) ---')
+    sim.context.setParameter('kheavy', K1)
+    sim.step(REST5_STEPS)
+    state = sim.context.getState(getEnergy=True)
+    print(f'  Ep after restrained NVT: {state.getPotentialEnergy()}')
+    sim.saveCheckpoint('state_latest.chk')
+    open(STAGE_FILE, 'w').write('3')
+else:
+    print(f'[restart] skipping stage 3 (already done)')
+    sim.context.setParameter('kheavy', K1)
 
-# Run production
-print('Running dynamics')
+# --------------------------------------------------------------------------- #
+# 10. STAGE 4 — 5 ns NVT at target T, no restraints
+# --------------------------------------------------------------------------- #
+if resume_stage < 4:
+    print(f'\n--- Stage 4: 5 ns NVT at {temperature:.0f} K (no restraints) ---')
+    sim.context.setParameter('kheavy', K0)
+    sim.step(FREE5_STEPS)
+    state = sim.context.getState(getEnergy=True)
+    print(f'  Ep after free NVT: {state.getPotentialEnergy()}')
+    sim.saveCheckpoint('state_latest.chk')
+    open(STAGE_FILE, 'w').write('4')
+else:
+    print(f'[restart] skipping stage 4 (already done)')
 
-sim.step(runTime * freq_save)
-
-# Save the checkpoint at the end of the simulation
-sim.saveCheckpoint('state0.chk')
-# Save state at end as well !
-sim.saveState('state0.xml')
-
-print('Done!')
+# --------------------------------------------------------------------------- #
+# 11. Final checkpoints
+# --------------------------------------------------------------------------- #
+sim.saveCheckpoint('state_latest.chk')
+sim.saveCheckpoint('state0.chk')     # production.sl checks for this
+open(STAGE_FILE, 'w').write('done')
+print('\nDone! state_latest.chk + state0.chk written')
+print('Ready for run_production.py')
