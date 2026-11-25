@@ -200,6 +200,25 @@ share a single environment (`idp-env`).
   compute/interactive node with more memory.
 - The ColabFold generator (module 1) needs an Apptainer/Singularity container
   runtime on PATH (on module-based clusters, `module load apptainer`).
+- Optional GPU engine: `multitemp_aamd` can run on NVIDIA's cuPotential OpenMM
+  plugin for faster MD (opt-in; stock OpenMM is the default). It is early-access
+  and needs Python 3.12, OpenMM 8.4 (CUDA 13), and an NVIDIA GPU with driver
+  R615+ (older data-center drivers work via CUDA 13.4 forward compatibility:
+  install `cuda-compat-13-4` and put `/usr/local/cuda-13.4/compat` on
+  `LD_LIBRARY_PATH`, removing it once the driver is R615+). Build the env and
+  link it into the framework:
+  ```bash
+  PREFIX=<prefix>/envs/cupotential
+  "$MAMBA_BIN" create -y -p "$PREFIX" python=3.12
+  "$MAMBA_BIN" run -p "$PREFIX" pip install "openmm[cuda13]>=8.4,<8.5"
+  "$MAMBA_BIN" run -p "$PREFIX" pip install nv-openmm-plugin        # cuPotential (PyPI)
+  "$MAMBA_BIN" run -p "$PREFIX" pip install parmed pdbfixer mdtraj numpy scipy
+  ln -sfn "$PREFIX" multitemp_aamd/tools/cupotential-env            # tools/ is gitignored; link locally
+  "$MAMBA_BIN" run -p multitemp_aamd/tools/cupotential-env python -c \
+    "import nv_openmm_plugin, openmm as mm; mm.Platform.getPlatformByName('CUDA'); print('cuPotential OK')"
+  ```
+  Then set `engine: cupotential` in a run's `config/sim.yaml`. See NVIDIA's guide
+  (docs.nvidia.com/cuda/cupotential/install) for requirements.
 
 ## Running the pipeline
 
@@ -226,6 +245,14 @@ multitemp_aamd/setup.sh $RUN --run-id $ID                     # build rep_*/T_*/
 sbatch runs/MyProtein/$ID/multitemp_aamd/prep_array.sl        # GROMACS prep; setup.sh prints this path
 multitemp_aamd/launch_campaign.sh $RUN --run-id $ID           # submit + resume production
 multitemp_aamd/join_trajectories.sh $RUN --run-id $ID --train # traj_train.nc (then without --train for traj_joined.nc)
+
+The MD engine is chosen by the `engine` key in `config/sim.yaml`: `stock`
+(standard OpenMM, the default) or `cupotential` (NVIDIA cuPotential plugin, faster
+on GPU — opt-in, needs `tools/cupotential-env`; see the install notes). `setup.sh`
+bakes the engine into each cell's `.sl` and locks it in `.engine` on first run;
+stock and cupotential checkpoints are not interchangeable, so a resume must keep
+the same engine. When extending a run made before this feature, add
+`engine: stock` to its `sim.yaml` before re-running `setup.sh`.
 
 # 4. learning thermodynamics
 learning_thermodynamics/amino/run_amino.sh   $RUN --run-id $ID             # AMINO
