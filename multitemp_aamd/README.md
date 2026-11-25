@@ -43,7 +43,9 @@ so it need not be set by hand and is correct for each force field. See `CONFIG.m
 
 System preparation and MD production use separate environments:
 - `gmx-env` — GROMACS (CPU), for system preparation
-- `omm-env` — OpenMM (CUDA), for equilibration and production
+- `omm-env` — OpenMM (CUDA), for equilibration and production (the `stock` engine)
+- `cupotential-env` — OpenMM + NVIDIA cuPotential plugin (optional `cupotential`
+  engine; see the engine note below and the top-level README install notes)
 
 ## Install (one time)
 ```bash
@@ -54,7 +56,16 @@ Both environments are built under `tools/` by `install.sh`.
 
 ## Config (`config/sim.yaml`) — all parameters, nothing hardcoded
 `forcefield`, `water`, `water_gmx`, `salt_conc`, `box_dist`, `ff_select`,
-`water_select`, `equil_ns`, `prod_ns`, `temperatures`. Values shown are examples.
+`water_select`, `equil_ns`, `train_ns`, `total_ns`, `temperatures`, `engine`.
+Values shown are examples.
+
+**`engine`** — the OpenMM engine: `stock` (standard OpenMM, the default) or
+`cupotential` (NVIDIA cuPotential plugin, faster on GPU; opt-in, needs
+`tools/cupotential-env`). `setup.sh` bakes the engine into each cell's `.sl` and
+locks it in `.engine` on first run; stock and cupotential checkpoints are not
+interchangeable, so a run keeps its engine across resumes. When extending a run
+made before this key existed, add `engine: stock` to its `sim.yaml` before
+re-running `setup.sh`.
 
 ## Force fields
 `forcefields/<name>.ff/` — add more here and point `forcefield:` at them.
