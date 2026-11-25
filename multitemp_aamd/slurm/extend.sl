@@ -31,6 +31,24 @@ echo "Node: $(hostname)"; nvidia-smi
 . __SHAREDDIR__/gpu_probe.sh
 gpu_probe_or_exit "$MM" "$OMMENV" openmm
 
+ENGINE=__ENGINE__
+PROD_SCRIPT=__PROD_SCRIPT__; EQUIL_SCRIPT=__EQUIL_SCRIPT__
+# cuPotential plugin preflight (the GPU/CUDA context is already checked above).
+# A missing plugin is a config problem, not a bad node, so do NOT write .bad_node.
+if [ "$ENGINE" = "cupotential" ]; then
+    "$MM" run -p "$OMMENV" python -c "import nv_openmm_plugin" 2>/dev/null || {
+        echo "ERROR: cuPotential plugin not available in $OMMENV."
+        echo "       Set 'engine: stock' in config/sim.yaml and re-run setup.sh."
+        exit 1
+    }
+fi
+# engine lock: nv and stock checkpoints are not interchangeable
+if [ -f .engine ]; then
+    [ "$(cat .engine)" = "$ENGINE" ] || { echo "ERROR: cell started with engine $(cat .engine), now $ENGINE; keep the same engine or start fresh."; exit 1; }
+else
+    echo "$ENGINE" > .engine
+fi
+
 TEMP=__TEMP__; PROD=__EXTEND__; EQUIL=__EQUIL__
 
 # link the prepped system from the parent rep dir
@@ -45,7 +63,7 @@ ln -sf "$REPDIR/system.top" ./system.top
 # 1) equilibration: run it unless state0.chk already exists from a prior equil
 if [ ! -f state0.chk ]; then
     echo "=== equilibration ${EQUIL} ns at ${TEMP} K ==="
-    "$MM" run -p "$OMMENV" python __OMMDIR__/run_equilibrate.py -f system -t "$EQUIL" -temp "$TEMP"
+    "$MM" run -p "$OMMENV" python __OMMDIR__/__EQUIL_SCRIPT__ -f system -t "$EQUIL" -temp "$TEMP"
 fi
 # seed the production restart file from the equilibration end state if not present.
 # (done unconditionally so production always has state_latest.chk, even when
@@ -62,7 +80,7 @@ while [ ! -f __EXTMARK__ ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="ext_attempt_${attempt}.err"
     echo "=== production attempt $attempt/$MAX_RETRIES: $(date) ==="
     export SAVE_WATER_DCD=__SAVE_WATER_DCD__ SAVE_WATER_DCD_NS=__WATER_DCD_NS__ SAVE_XML_STATE=__SAVE_XML_STATE__
-    "$MM" run -p "$OMMENV" python __OMMDIR__/run_production.py -f system -t "$PROD" -temp "$TEMP" \
+    "$MM" run -p "$OMMENV" python __OMMDIR__/__PROD_SCRIPT__ -f system -t "$PROD" -temp "$TEMP" \
         -restart_type checkpoint --finished-marker __EXTMARK__ 2> >(tee "$err" >&2)
     code=$?
     [ -f __EXTMARK__ ] && { echo "finished on attempt $attempt"; break; }

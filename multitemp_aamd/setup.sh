@@ -61,6 +61,19 @@ WALL="$(ycfg walltime)"; [ -n "$WALL" ] || WALL="23:59:59"
 EXTEND="$(ycfg total_ns)"; [ -n "$EXTEND" ] || EXTEND="$PROD"
 EXTWALL="$(ycfg extend_walltime)"; [ -n "$EXTWALL" ] || EXTWALL="$WALL"
 EXTMARK="extension_${EXTEND}.finished"
+
+ENGINE="$(ycfg engine)"; [ -n "$ENGINE" ] && [ "$ENGINE" != "None" ] || ENGINE="stock"
+case "$ENGINE" in
+  cupotential) OMMENV="$MODULE/tools/cupotential-env"
+               PROD_SCRIPT="run_production_cupotential.py"
+               EQUIL_SCRIPT="run_equilibrate_cupotential.py" ;;
+  stock)       OMMENV="$MODULE/tools/omm-env"
+               PROD_SCRIPT="run_production.py"
+               EQUIL_SCRIPT="run_equilibrate.py" ;;
+  *) echo "ERROR: unknown engine '$ENGINE' (cupotential|stock)"; exit 1 ;;
+esac
+echo "    engine=$ENGINE"
+
 # storage toggles -> 1/0 for the env vars run_production.py reads
 _wdcd="$(ycfg save_water_dcd)"; _xml="$(ycfg save_xml_state)"; WDCD_NS="$(ycfg water_dcd_ns)"
 case "${_wdcd,,}" in true|1|yes) SAVE_WATER_DCD=1;; *) SAVE_WATER_DCD=0;; esac
@@ -84,12 +97,11 @@ for cc in "${CENTERS[@]}"; do
     td="$rep/T_$T"; mkdir -p "$td"
     ln -sf "$MODULE/forcefields/${FF}.ff" "$td/${FF}.ff"
     # production SLURM with temp + prod length filled in
-    OMMENV="$MODULE/tools/omm-env"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__PROD_SCRIPT__|$PROD_SCRIPT|g" -e "s|__EQUIL_SCRIPT__|$EQUIL_SCRIPT|g" -e "s|__ENGINE__|$ENGINE|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/production.sl" > "$td/production.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__PROD__/$PROD/g" -e "s|__WALLTIME__|$WALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__PROD_SCRIPT__|$PROD_SCRIPT|g" -e "s|__EQUIL_SCRIPT__|$EQUIL_SCRIPT|g" -e "s|__ENGINE__|$ENGINE|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/restart.sl" > "$td/restart.sl"
-    sed -e "s/__TEMP__/$T/g" -e "s/__EXTEND__/$EXTEND/g" -e "s/__EXTMARK__/$EXTMARK/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__EXTWALLTIME__|$EXTWALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
+    sed -e "s/__TEMP__/$T/g" -e "s/__EXTEND__/$EXTEND/g" -e "s/__EXTMARK__/$EXTMARK/g" -e "s/__EQUIL__/$EQUIL/g" -e "s|__EXTWALLTIME__|$EXTWALL|g" -e "s|__OMMENV__|$OMMENV|g" -e "s|__PROD_SCRIPT__|$PROD_SCRIPT|g" -e "s|__EQUIL_SCRIPT__|$EQUIL_SCRIPT|g" -e "s|__ENGINE__|$ENGINE|g" -e "s|__OMMDIR__|$MODULE/openmm|g" -e "s|__MM__|$MM|g" -e "s|__SHAREDDIR__|$FRAMEWORK/shared|g" -e "s/__SAVE_WATER_DCD__/$SAVE_WATER_DCD/g" -e "s/__WATER_DCD_NS__/$WDCD_NS/g" -e "s/__SAVE_XML_STATE__/$SAVE_XML_STATE/g" \
         "$MODULE/slurm/extend.sl" > "$td/extend.sl"
   done
 done
