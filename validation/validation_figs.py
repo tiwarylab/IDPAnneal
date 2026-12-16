@@ -174,9 +174,9 @@ def main():
         ssref = "Validation MD" if (a.no_training and validation is not None) else None
         print(f"[figs] ss: {ss.get('n_residues')} residues at temps {ss.get('temps')}")
         do("ss_profile.png",     lambda: figure_ss_profile(GEN, LABEL, temp=T0, reduced=ss,
-                                                            first_resid=a.first_resid, out=os.path.join(out, "ss_profile.png")))
-        do("ss_parity.png",      lambda: figure_ss_parity(GEN, LABEL, reduced=ss, reference=ssref, out=os.path.join(out, "ss_parity.png")))
-        do("ss_mean_parity.png", lambda: figure_ss_mean_parity(GEN, LABEL, reduced=ss, reference=ssref, out=os.path.join(out, "ss_mean_parity.png")))
+                                                            first_resid=a.first_resid, resid_range=RR, out=os.path.join(out, "ss_profile.png")))
+        do("ss_parity.png",      lambda: figure_ss_parity(GEN, LABEL, reduced=ss, reference=ssref, first_resid=a.first_resid, resid_range=RR, out=os.path.join(out, "ss_parity.png")))
+        do("ss_mean_parity.png", lambda: figure_ss_mean_parity(GEN, LABEL, reduced=ss, reference=ssref, first_resid=a.first_resid, resid_range=RR, out=os.path.join(out, "ss_mean_parity.png")))
     group("ss", ss_group)
 
     # --- SPIB state populations over the generated temperatures ---
