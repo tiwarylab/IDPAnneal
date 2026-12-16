@@ -103,20 +103,23 @@ def main():
 
     import yaml
     cfg = yaml.safe_load(open(a.config))
-    amino_dir = a.amino_dir or cfg.get("amino_colvar_dir")
+    amino_dir = a.amino_dir or cfg.get("feature_dir") or cfg.get("amino_colvar_dir")
     out_dir = a.out_dir or cfg.get("out_dir")
     if not amino_dir or not out_dir:
-        raise SystemExit("ERROR: set amino_colvar_dir and out_dir (config or CLI)")
+        raise SystemExit("ERROR: set feature_dir (or amino_colvar_dir) and out_dir (config or CLI)")
     os.makedirs(out_dir, exist_ok=True)
+    features = str(cfg.get("features", "amino")).lower()
 
     colvar_paths, temps, centers = discover_colvars(amino_dir, cfg.get("temps"))
     print(f"[spib-prep] {len(colvar_paths)} colvars  temps={temps} centers={centers}")
 
-    # Initial state labels: compute them (PCA + KMeans), or reuse a shared set.
-    # Lags in a screening scan share one label set, so --labels-from points each
-    # scan sub-dir at the base run's pca_labels/ instead of recomputing them.
-    if a.labels_from:
-        src = os.path.abspath(a.labels_from)
+    # Initial state labels: reuse a shared set (--labels-from, or the producer's
+    # pca_labels/ when the feature backend already made them, e.g. writhe), else
+    # compute PCA + KMeans here (amino).
+    producer_labels = os.path.join(amino_dir, "pca_labels")
+    labels_src = a.labels_from or (producer_labels if os.path.isdir(producer_labels) else None)
+    if labels_src:
+        src = os.path.abspath(labels_src)
         label_paths = [os.path.join(src, f"labels_{n}_pca.npy")
                        for n in range(len(colvar_paths))]
         missing = [p for p in label_paths if not os.path.isfile(p)]
@@ -191,7 +194,8 @@ def main():
             manifest.append({"traj": k, "temp": T, "pressure": P,
                              "file": os.path.basename(p)})
         with open(os.path.join(out_dir, "tm_manifest.json"), "w") as fh:
-            json.dump({"spib_prefix": None, "trajectories": manifest}, fh, indent=2)
+            json.dump({"spib_prefix": None, "features": features,
+                       "trajectories": manifest}, fh, indent=2)
         print(f"[spib-prep] wrote tm_manifest.json ({len(manifest)} trajectories) "
               f"-> {out_dir}/tm_manifest.json")
     print(f"[spib-prep] done. Next: run SPIB with  test_model_advanced.py -config {out_ini}")

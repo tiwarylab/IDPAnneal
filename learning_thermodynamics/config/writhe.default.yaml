@@ -1,0 +1,25 @@
+# Module 4 (learning_thermodynamics) -- writhe feature backend config. Examples; edit per system.
+# Self-contained: set data_dir, out_dir, temps here (or override with --mt-dir/--out-dir).
+
+# --- data location + output (REQUIRED: here or via CLI) ---
+# data_dir: /path/to/runs/<system>/<run_id>/multitemp_aamd
+# out_dir:  /path/to/runs/<system>/<run_id>/learning_thermodynamics/writhe
+
+# --- temperatures: subset to use. Omit/empty -> all discovered T dirs. ---
+# temps: [280, 300, 340, 380, 420, 460]
+
+# --- data layout ---
+temp_glob: "T_*"
+topology: system.gro
+selection: "not water"
+traj_glob: "traj_train.nc"
+keep_frames: 4000
+
+# --- writhe + PCA ---
+writhe_lengths: "1"            # CA-segment length(s), comma-separated
+n_pca: 150                     # PCA components kept = the SPIB input dimension
+equal_length_scaling: false    # multi-length only: scale each length to unit variance before the joint PCA
+
+# --- SPIB initial labels (KMeans on the scaled PCA features) ---
+num_init_labels: 100
+random_seed: 42

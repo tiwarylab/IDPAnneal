@@ -7,6 +7,7 @@ run in order:
 | Stage | Directory | Role |
 |-------|-----------|------|
 | AMINO | `amino/` | Reduce the pairwise-distance features into a small, non-redundant set of order parameters. |
+| writhe | `writhe/` | Alternative feature backend: backbone writhe -> PCA -> SPIB inputs (set `features: writhe` in `spib.yaml`). |
 | SPIB | `spib/` | Learn a reaction coordinate and metastable states from those order parameters. |
 | ThermoMaps (TM) | `tm/` | Train a temperature-conditioned generative model over the reaction-coordinate space. |
 
@@ -38,10 +39,22 @@ Builds a single environment, `idp-env` (under `tools/`), used by all three
 stages and shared with module 5. It contains both the CPU featurization tools
 (mdtraj, scikit-learn) and the GPU training stack (PyTorch).
 
+The writhe backend (optional) needs its own env, `tools/writhe-env`:
+
+```bash
+"$MAMBA_BIN" create -y -p tools/writhe-env --override-channels -c conda-forge \
+    python=3.10 mdtraj netcdf4 scikit-learn pyyaml numpy
+"$MAMBA_BIN" run -p tools/writhe-env pip install torch writhe_tools
+```
+
+`netcdf4` is required for mdtraj to read the module-3 `.nc` trajectories. `writhe_tools`
+pins `numpy<2`, so it downgrades numpy to 1.26 (fine for mdtraj/sklearn).
+
 ## Running
 
 ```bash
-amino/run_amino.sh   <system-file> --run-id ID     # AMINO
+amino/run_amino.sh   <system-file> --run-id ID     # AMINO features (default backend)
+writhe/run_writhe.sh <system-file> --run-id ID [--submit]   # writhe features (alternative; set features: writhe)
 spib/run_spib.sh     <system-file> --run-id ID     # SPIB: trains every lag under screening_dt/
 spib/promote_spib.sh <system-file> --run-id ID --from screening_dt/dt_<N>   # choose one model
 tm/run_tm.sh         <system-file> --run-id ID     # ThermoMaps training

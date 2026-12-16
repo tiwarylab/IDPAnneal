@@ -113,6 +113,29 @@ def amino_colvar_on_traj(t, features_pkl, ref_subtop, scaling_dir, atom_type="CA
     mn = np.load(os.path.join(scaling_dir, "min_all.npy"))
     rg = np.load(os.path.join(scaling_dir, "range_all.npy"))
     return (d - mn) / rg
+
+
+def writhe_colvar_on_traj(t, transform_dir, lengths=(1,), equal=False, cuda=False):
+    """Writhe order parameters on an mdtraj trajectory, projected with the TRAINING
+    transform (pca_mean/components + min/range) in transform_dir -- the same features
+    SPIB trained on. Writhe is rigid-motion invariant, so no superpose."""
+    from writhe_tools.writhe import Writhe
+    ca = t.atom_slice(t.topology.select("name CA")).center_coordinates()
+    xyz = ca.xyz.astype(np.float64)
+    blocks = []
+    for L in lengths:
+        w = Writhe(xyz=xyz)
+        w.compute_writhe(length=int(L), cuda=cuda, multi_proc=False, store_results=True)
+        blocks.append(np.asarray(w.writhe_features, dtype=np.float64))
+    if equal and len(blocks) > 1:
+        blocks = [b / np.sqrt(b.var(0).sum()) for b in blocks]
+    raw = np.hstack(blocks)
+    mean = np.load(os.path.join(transform_dir, "pca_mean.npy"))
+    comps = np.load(os.path.join(transform_dir, "pca_components.npy"))
+    pmin = np.load(os.path.join(transform_dir, "pca_min.npy"))
+    prng = np.load(os.path.join(transform_dir, "pca_range.npy"))
+    proj = (raw - mean) @ comps.T
+    return ((proj - pmin) / prng).astype(np.float32)
 # -------------------------------------------------------------------------------------------------
 
 
@@ -236,6 +259,8 @@ def main():
                          "compute AMINO OPs, scale by training min/range, apply the "
                          "trained encoder+decoder for spib1/spib2/spib_label. Without "
                          "this, SPIB latents are read from the SPIB output (training.pkl).")
+    ap.add_argument("--cuda", action="store_true",
+                    help="compute writhe on GPU (writhe feature backend only)")
     a = ap.parse_args()
 
     import yaml
@@ -273,6 +298,13 @@ def main():
             "coordinate system (or --raw-latents to store them unstandardized)")
 
     manifest = load_tm_manifest(spib_dir)
+    # feature backend (amino | writhe), stamped into tm_manifest.json by spib-prep
+    features_backend = "amino"
+    _tmp = os.path.join(spib_dir, "tm_manifest.json")
+    if os.path.isfile(_tmp):
+        _d = json.load(open(_tmp))
+        if isinstance(_d, dict):
+            features_backend = str(_d.get("features", "amino")).lower()
     prefix = spib_prefix(os.path.join(spib_dir, "SPIB"),
                          a.spib_prefix or cfg.get("spib_prefix"))
     print(f"[ref] {len(manifest)} trajectories; layout={layout}"
@@ -281,8 +313,10 @@ def main():
           + (f"; keep_frames={keep_frames}" if keep_frames else "")
           + (" [project-spib: trained-SPIB projection]" if a.project_spib else ""))
 
-    # for --project-spib: load the trained SPIB model + AMINO features + training scaling
+    # for --project-spib: load the trained SPIB model + feature transform
     spib_model = ref_subtop = features_pkl = scaling_dir = None
+    transform_dir = wr_lengths = None
+    wr_equal = False
     if a.project_spib:
         spib_model = load_spib_model(prefix)
         # the AMINO features + scaling live in the AMINO colvar dir, which SPIB's
@@ -298,53 +332,67 @@ def main():
             first = raw.split(",")[0].strip()
             if first:
                 amino_colvar_dir = os.path.dirname(first)
-        features_pkl = cfg.get("amino_features") or (
-            os.path.join(amino_colvar_dir, "amino_selected_features.pkl")
-            if amino_colvar_dir else
-            os.path.join(spib_dir, "spib_inputs", "amino_selected_features.pkl"))
-        scaling_dir = cfg.get("amino_scaling_dir") or (
-            amino_colvar_dir or os.path.join(spib_dir, "spib_inputs"))
-        print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
-              f"features={os.path.basename(features_pkl)}")
-
-        # What AMINO did, if it recorded it. The feature indices are indices
-        # into that topology, computed after that preprocessing, so a
-        # mismatch here means the projection would feed the encoder features
-        # it was never trained on -- which looks plausible and is wrong.
-        _prov_path = os.path.join(os.path.dirname(features_pkl),
-                                  "amino_provenance.json")
-        if os.path.isfile(_prov_path):
-            import json as _json
-            with open(_prov_path) as _fh:
-                _prov = _json.load(_fh)
-            print(f"[ref] AMINO provenance: {_prov}")
-            _mismatch = []
-            if _prov.get("topology") not in (None, top_name):
-                _mismatch.append(f"topology {_prov['topology']!r} "
-                                 f"vs configured {top_name!r}")
-            if _prov.get("selection") not in (None, top_selection):
-                _mismatch.append(f"selection {_prov['selection']!r} "
-                                 f"vs configured {top_selection!r}")
-            if _prov.get("superpose") not in (None, "own_frame_0"):
-                _mismatch.append(f"superpose {_prov['superpose']!r}, which "
-                                 f"this projection does not reproduce")
-            if _mismatch and a.skip_provenance_check:
-                print("[ref] WARNING: provenance mismatch, continuing anyway:")
-                for _m in _mismatch:
-                    print(f"[ref]   {_m}")
-                _mismatch = []
-            if _mismatch:
-                raise SystemExit(
-                    "ERROR: the AMINO features were computed differently "
-                    "from how this projection would compute them:\n  "
-                    + "\n  ".join(_mismatch)
-                    + "\nThe projected latents would be wrong. Fix the "
-                      "config to match, or pass --skip-provenance-check if "
-                      "you are certain.")
+        if features_backend == "writhe":
+            # writhe: project with the saved transform (pca_mean/components + min/range);
+            # writhe params come from the producer's feature_manifest.json.
+            transform_dir = cfg.get("feature_transform_dir") or amino_colvar_dir \
+                or os.path.join(spib_dir, "spib_inputs")
+            fm = {}
+            _fmp = os.path.join(transform_dir, "feature_manifest.json")
+            if os.path.isfile(_fmp):
+                fm = json.load(open(_fmp))
+            wr_lengths = [int(x) for x in fm.get("lengths", [1])]
+            wr_equal = bool(fm.get("equal_length_scaling", False))
+            print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
+                  f"writhe transform={transform_dir} lengths={wr_lengths}")
         else:
-            print("[ref] no amino_provenance.json beside the features; "
-                  "assuming the AMINO defaults (system.gro, not water, "
-                  "whole + superpose on frame 0)")
+            features_pkl = cfg.get("amino_features") or (
+                os.path.join(amino_colvar_dir, "amino_selected_features.pkl")
+                if amino_colvar_dir else
+                os.path.join(spib_dir, "spib_inputs", "amino_selected_features.pkl"))
+            scaling_dir = cfg.get("amino_scaling_dir") or (
+                amino_colvar_dir or os.path.join(spib_dir, "spib_inputs"))
+            print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
+                  f"features={os.path.basename(features_pkl)}")
+
+            # What AMINO did, if it recorded it. The feature indices are indices
+            # into that topology, computed after that preprocessing, so a
+            # mismatch here means the projection would feed the encoder features
+            # it was never trained on -- which looks plausible and is wrong.
+            _prov_path = os.path.join(os.path.dirname(features_pkl),
+                                      "amino_provenance.json")
+            if os.path.isfile(_prov_path):
+                import json as _json
+                with open(_prov_path) as _fh:
+                    _prov = _json.load(_fh)
+                print(f"[ref] AMINO provenance: {_prov}")
+                _mismatch = []
+                if _prov.get("topology") not in (None, top_name):
+                    _mismatch.append(f"topology {_prov['topology']!r} "
+                                     f"vs configured {top_name!r}")
+                if _prov.get("selection") not in (None, top_selection):
+                    _mismatch.append(f"selection {_prov['selection']!r} "
+                                     f"vs configured {top_selection!r}")
+                if _prov.get("superpose") not in (None, "own_frame_0"):
+                    _mismatch.append(f"superpose {_prov['superpose']!r}, which "
+                                     f"this projection does not reproduce")
+                if _mismatch and a.skip_provenance_check:
+                    print("[ref] WARNING: provenance mismatch, continuing anyway:")
+                    for _m in _mismatch:
+                        print(f"[ref]   {_m}")
+                    _mismatch = []
+                if _mismatch:
+                    raise SystemExit(
+                        "ERROR: the AMINO features were computed differently "
+                        "from how this projection would compute them:\n  "
+                        + "\n  ".join(_mismatch)
+                        + "\nThe projected latents would be wrong. Fix the "
+                          "config to match, or pass --skip-provenance-check if "
+                          "you are certain.")
+            else:
+                print("[ref] no amino_provenance.json beside the features; "
+                      "assuming the AMINO defaults (system.gro, not water, "
+                      "whole + superpose on frame 0)")
 
     reference = {}
     for e in manifest:
@@ -393,19 +441,18 @@ def main():
             t_sub = t_sub[:nf]
 
         if a.project_spib:
-            # trained-SPIB projection: AMINO OPs -> training scaling -> encoder/decoder
-            #
-            # The same preprocessing run_amino.py applied before computing
-            # the colvars SPIB trained on: molecules made whole, then the
-            # trajectory superposed on its OWN frame 0. Without it the
-            # features are not the ones the encoder was trained on.
+            # trained-SPIB projection: feature OPs -> training scaling -> encoder/decoder.
+            # Same preprocessing as the producer: molecules whole; AMINO also superposes
+            # on frame 0 (writhe is rigid-invariant, so it does not).
             if t_sub.unitcell_vectors is not None:
                 t_sub = t_sub.make_molecules_whole()
-            _ca = t_sub.topology.select("name CA")
-            if len(_ca):
-                t_sub = t_sub.superpose(t_sub, 0, atom_indices=_ca)
-            colvar = amino_colvar_on_traj(t_sub, features_pkl,
-                                          subtop, scaling_dir)
+            if features_backend == "writhe":
+                colvar = writhe_colvar_on_traj(t_sub, transform_dir, wr_lengths, wr_equal, a.cuda)
+            else:
+                _ca = t_sub.topology.select("name CA")
+                if len(_ca):
+                    t_sub = t_sub.superpose(t_sub, 0, atom_indices=_ca)
+                colvar = amino_colvar_on_traj(t_sub, features_pkl, subtop, scaling_dir)
             z = colvar_to_latent(colvar, spib_model)
             spib1spib2 = z
             spib_label = np.asarray(spib_labels_from_latent(z, spib_model))
