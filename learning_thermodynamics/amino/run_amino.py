@@ -269,6 +269,9 @@ def main():
             **_akw)
     result = amino.result
     print(f"[amino] selected {len(result)} order parameters: {result}")
+    if len(result) == _akw["n"]:
+        print(f"[amino] WARNING: selection hit the amino_n cap ({_akw['n']}); AMINO may "
+              f"want more OPs. Rerun with a larger amino_n to check it has converged.")
 
     amino_sel = {fn: {"pair": selected_features[int(fn[1:])]["pair"]} for fn in result}
 
