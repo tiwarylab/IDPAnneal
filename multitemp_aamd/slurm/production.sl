@@ -71,18 +71,22 @@ if [ ! -f state_latest.chk ]; then
     echo "seeded state_latest.chk from state0.chk"
 fi
 
-# 2) production with NaN auto-restart
-MAX_RETRIES=10; attempt=0; NAN="is NaN"
+# 2) production with NaN auto-restart, hardened for high-T blow-ups:
+#    broadened match; resample velocities after a NaN; roll back one checkpoint after 2.
+MAX_RETRIES=10; attempt=0; nan_streak=0
+NAN_RE='is nan|is inf|energy is (nan|inf)|particle (coordinate|position) is (nan|inf)|unstable'
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="attempt_${attempt}.err"
-    echo "=== production attempt $attempt/$MAX_RETRIES: $(date) ==="
+    MD_REASSIGN_VEL=$([ $nan_streak -ge 1 ] && echo 1 || echo 0); export MD_REASSIGN_VEL
+    [ $nan_streak -ge 2 ] && [ -f state_backup.chk ] && { cp state_backup.chk state_latest.chk; echo "rolled back to state_backup.chk"; }
+    echo "=== production attempt $attempt/$MAX_RETRIES (nan_streak=$nan_streak): $(date) ==="
     export SAVE_WATER_DCD=__SAVE_WATER_DCD__ SAVE_WATER_DCD_NS=__WATER_DCD_NS__ SAVE_XML_STATE=__SAVE_XML_STATE__
     "$MM" run -p "$OMMENV" python __OMMDIR__/__PROD_SCRIPT__ -f system -t "$PROD" -temp "$TEMP" \
         -restart_type checkpoint 2> >(tee "$err" >&2)
     code=$?
     [ -f simulation.finished ] && { echo "finished on attempt $attempt"; break; }
-    if grep -q "$NAN" "$err"; then
-        echo "NaN on attempt $attempt (code $code); restarting from state_latest.chk"; sleep 10; continue
+    if grep -qiE "$NAN_RE" "$err"; then
+        nan_streak=$((nan_streak+1)); echo "NaN/Inf on attempt $attempt (code $code, streak $nan_streak); restarting"; sleep 10; continue
     else
         echo "stopped for non-NaN reason (code $code); see $err"; exit $code
     fi

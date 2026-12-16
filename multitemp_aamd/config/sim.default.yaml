@@ -20,6 +20,7 @@ water_select: tip4p2005s
 engine: stock               # MD engine: stock (standard OpenMM) | cupotential
                              # (NVIDIA plugin, ~2x on GPU; opt-in, needs
                              #  tools/cupotential-env — see README). stock is the default.
+                             #  cupotential: tested on amber03ws; for other FFs run check_lj first (see README).
 equil_ns: 10                 # equilibration length (ns)
 train_ns: 200                # training target (ns), measured from the start of production
 walltime: "23:59:59"         # SLURM wall time per production job; raise it with train_ns

@@ -5,6 +5,8 @@
     (arguments, reporters, checkpoint/restart, step-accounting).
   - 2 places to change for different systems: the gro/top load and pro = load(...).
   - `python run_production.py -h` for arguments; `--check` validates the LJ and exits.
+  - MD_REASSIGN_VEL=1 (env): resample velocities after loading the restart state,
+    so the NaN auto-restart loop can perturb a reproducible blow-up (currentStep kept).
 '''
 
 import argparse
@@ -105,6 +107,12 @@ if __name__ == '__main__':
         os.system(f"cp {restart_file} state_backup.xml")
         print(f'Restarting from XML state: {restart_file}')
         sim.loadState(restart_file)
+
+    # NaN recovery: resample velocities on a flagged restart so a reproducible
+    # high-T blow-up is perturbed, not reloaded. currentStep is preserved.
+    if os.environ.get("MD_REASSIGN_VEL", "0") == "1":
+        sim.context.setVelocitiesToTemperature(temperature * u.kelvin)
+        print(f'[recover] velocities resampled at {temperature:.0f} K')
 
     state_reporter_output_file = check_file("thermo1.out")
     sim.reporters.append(

@@ -46,13 +46,20 @@ for ff in ../*.ff; do [ -e "$ff" ] && ln -sfn "$ff" "$(basename "$ff")"; done   
 REPDIR="$(cd .. && pwd)"; [ "$REPDIR" = "$PWD" ] && { echo "ERROR: self-link refused"; exit 1; }
 for ff in "$REPDIR"/*.ff; do [ -e "$ff" ] && ln -sfn "$ff" "./$(basename "$ff")"; done
 ln -sf "$REPDIR/system.gro" ./system.gro; ln -sf "$REPDIR/system.top" ./system.top
-MAX_RETRIES=10; attempt=0; NAN="is NaN"
+
+# production with NaN auto-restart, hardened for high-T blow-ups:
+# broadened match; resample velocities after a NaN; roll back one checkpoint after 2.
+MAX_RETRIES=10; attempt=0; nan_streak=0
+NAN_RE='is nan|is inf|energy is (nan|inf)|particle (coordinate|position) is (nan|inf)|unstable'
 while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     attempt=$((attempt+1)); err="attempt_${attempt}.err"
-    echo "=== restart attempt $attempt/$MAX_RETRIES: $(date) ==="
+    MD_REASSIGN_VEL=$([ $nan_streak -ge 1 ] && echo 1 || echo 0); export MD_REASSIGN_VEL
+    [ $nan_streak -ge 2 ] && [ -f state_backup.chk ] && { cp state_backup.chk state_latest.chk; echo "rolled back to state_backup.chk"; }
+    echo "=== restart attempt $attempt/$MAX_RETRIES (nan_streak=$nan_streak): $(date) ==="
     export SAVE_WATER_DCD=__SAVE_WATER_DCD__ SAVE_WATER_DCD_NS=__WATER_DCD_NS__ SAVE_XML_STATE=__SAVE_XML_STATE__
     "$MM" run -p "$OMMENV" python __OMMDIR__/__PROD_SCRIPT__ -f system -t "$PROD" -temp "$TEMP" -restart_type checkpoint 2> >(tee "$err" >&2)
     code=$?
     [ -f simulation.finished ] && break
-    if grep -q "$NAN" "$err"; then sleep 10; continue; else exit $code; fi
+    if grep -qiE "$NAN_RE" "$err"; then nan_streak=$((nan_streak+1)); sleep 10; continue; else exit $code; fi
 done
+[ -f simulation.finished ] || { echo "did not finish after $attempt attempt(s)"; exit 1; }
