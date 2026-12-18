@@ -50,6 +50,16 @@ PROMOTED="$SPIB_DIR/promoted.json"
 PREFIX="$("$MM" run -p "$ENV" python -c "import json;print(json.load(open('$PROMOTED'))['file_prefix'] or '')")"
 [ -n "$PREFIX" ] || { echo "ERROR: promoted.json has no file_prefix (re-run promote_spib.sh)"; exit 1; }
 
+# feature backend: writhe --validation re-projects NEW MD through the writhe
+# transform, which needs writhe-env (+ --cuda when a GPU is present). amino and the
+# training.pkl build stay on idp-env (they read SPIB representations, no recompute).
+FEATURES="$("$MM" run -p "$ENV" python -c "import json,os;p='$SPIB_DIR/tm_manifest.json';print(json.load(open(p)).get('features','amino') if os.path.isfile(p) else 'amino')")"
+REF_ENV="$ENV"; CUDA=""
+if [ "$FEATURES" = "writhe" ]; then
+  REF_ENV="$LT/tools/writhe-env"
+  command -v nvidia-smi >/dev/null 2>&1 && CUDA="--cuda"
+fi
+
 if [ "$SUBMIT" = "1" ]; then
   SA=( "$RUN_YAML" --run-id "$RUN_ID" ); [ "$VALIDATION" = "1" ] && SA+=( --validation )
   [ "$HOLDOUT" = "1" ] && SA+=( --hold-out-training )
@@ -62,9 +72,9 @@ if [ "$VALIDATION" = "1" ]; then
   REFT="$OUT/training.pkl"
   [ -f "$REFT" ] || { echo "ERROR: need $REFT first (run_reference.sh without --validation)"; exit 1; }
   echo "=== validation reference: $NAME / $RUN_ID ==="
-  "$MM" run -p "$ENV" python "$MODULE/build_reference.py" \
+  "$MM" run -p "$REF_ENV" python "$MODULE/build_reference.py" \
     --config "$CFG" --spib-dir "$SPIB_DIR" --md-root "$MD_ROOT" \
-    --out "$OUT/validation.pkl" --validation --scaler-from "$REFT" --spib-prefix "$PREFIX" \
+    --out "$OUT/validation.pkl" --validation --scaler-from "$REFT" --spib-prefix "$PREFIX" $CUDA \
     $([ "$HOLDOUT" = "1" ] && echo --hold-out-training)
   echo "=== validation.pkl -> $OUT ==="
 else

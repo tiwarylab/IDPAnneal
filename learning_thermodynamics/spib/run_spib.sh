@@ -42,9 +42,15 @@ NAME="$(printf '%s' "$SPEC" | cut -f3)"
 RUN_ID="$("$MM" run -p "$AENV" python "$HELPER" resolve-run-id "$RUN_YAML" "$CLI_RUN_ID")"
 CFG="$RUNS/$NAME/$RUN_ID/config/spib.yaml"
 [ -f "$CFG" ] || { echo "ERROR: missing $CFG (initialise this run with init_run.sh)"; exit 1; }
-AMINO_DIR="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/amino"
+# feature backend: amino (default) or another producer (e.g. writhe), chosen by
+# 'features' (+ optional explicit 'feature_dir') in spib.yaml. AMINO_DIR keeps its
+# name for the calls below but now points at the chosen producer's output dir.
+FEATURES="$("$MM" run -p "$AENV" python -c "import yaml;print(yaml.safe_load(open('$CFG')).get('features','amino'))")"
+AMINO_DIR="$("$MM" run -p "$AENV" python -c "import yaml;print(yaml.safe_load(open('$CFG')).get('feature_dir','') or '')")"
+[ -n "$AMINO_DIR" ] || AMINO_DIR="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/$FEATURES"
 OUT="$RUNS/$NAME/$RUN_ID/learning_thermodynamics/spib"
-[ -d "$AMINO_DIR" ] || { echo "ERROR: no AMINO output at $AMINO_DIR (run AMINO stage first)"; exit 1; }
+[ -d "$AMINO_DIR" ] || { echo "ERROR: no '$FEATURES' features at $AMINO_DIR (run the $FEATURES stage first)"; exit 1; }
+echo "    feature backend: $FEATURES  (producer: $AMINO_DIR)"
 mkdir -p "$OUT"
 record_config "$CFG" "$OUT/spib.used.yaml"
 record_config "$RUN_YAML" "$RUNS/$NAME/$RUN_ID/run.used.yaml"
