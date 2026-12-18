@@ -185,6 +185,19 @@ Each `install.sh` builds a self-contained environment under that module's
 `tools/` directory, so modules do not interfere with each other. Modules 4 and 5
 share a single environment (`idp-env`).
 
+**Writhe feature backend (alternative to AMINO).** Module 4 defaults to AMINO; to use the writhe backend instead, install its env:
+```bash
+"$MAMBA_BIN" create -y -p learning_thermodynamics/tools/writhe-env --override-channels -c conda-forge \
+    python=3.10 mdtraj netcdf4 scikit-learn pyyaml numpy
+"$MAMBA_BIN" run -p learning_thermodynamics/tools/writhe-env pip install torch writhe_tools
+```
+See `learning_thermodynamics/README.md` for details.
+
+**Optional: PyMOL rendering env.** Needed only to render representative-structure cartoons with `shared/render.py`:
+```bash
+"$MAMBA_BIN" create -p shared/tools/pymol-env -c conda-forge pymol-open-source -y
+```
+
 **Install-time notes (HPC):**
 - The `install.sh` scripts build environments from conda-forge (and pytorch/nvidia
   for the GPU env), using `--override-channels` so only the named channels are
