@@ -494,7 +494,6 @@ def main():
     # scalers would put the two ensembles in two coordinate systems while
     # labelling both SPIB_1 and SPIB_2.
     if not a.raw_latents:
-        import json
         if a.scaler_from:
             sp = os.path.splitext(a.scaler_from)[0] + "_scaler.json"
             if not os.path.isfile(sp):
