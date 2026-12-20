@@ -33,7 +33,7 @@ from mdtraj import load, reporters
 import nv_openmm_plugin as nv
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cupotential_convert import convert_to_cupotential
+from cupotential_convert import convert_to_cupotential, check_lj
 
 # --------------------------------------------------------------------------- #
 # Args
@@ -83,6 +83,11 @@ if os.path.exists(STAGE_FILE):
 # --------------------------------------------------------------------------- #
 # 1. Load GROMACS files
 # --------------------------------------------------------------------------- #
+if os.environ.get('CUPOT_SELFCHECK', '1') == '1':
+    rel = check_lj(fileroot)
+    if rel > 1e-4:
+        raise SystemExit(f'cuPotential LJ rebuild rel={rel:.2e} > 1e-4; set engine: stock')
+
 print('Loading GROMACS files...')
 gro = app.GromacsGroFile(f'{fileroot}.gro')
 top = app.GromacsTopFile(f'{fileroot}.top',

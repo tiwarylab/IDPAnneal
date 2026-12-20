@@ -67,9 +67,10 @@ interchangeable, so a run keeps its engine across resumes. When extending a run
 made before this key existed, add `engine: stock` to its `sim.yaml` before
 re-running `setup.sh`.
 
-cuPotential is tested with `amber03ws`. For any other force field, validate the LJ
-rebuild first: `run_production_cupotential.py -f system --check` (use it only if rel
-error ~1e-6 or less; otherwise `engine: stock`).
+cuPotential is tested with all six provided force fields, and self-checks the LJ
+rebuild at startup (set `CUPOT_SELFCHECK=0` to skip). For a new or custom force
+field, validate first: `run_production_cupotential.py -f system --check` (use it
+only if rel error ~1e-4 or less; otherwise `engine: stock`).
 
 ## Force fields
 `forcefields/<name>.ff/` — add more here and point `forcefield:` at them.

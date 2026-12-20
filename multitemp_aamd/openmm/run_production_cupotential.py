@@ -66,6 +66,11 @@ if __name__ == '__main__':
         check_lj(fileroot)
         raise SystemExit
 
+    if os.environ.get('CUPOT_SELFCHECK', '1') == '1':
+        rel = check_lj(fileroot)
+        if rel > 1e-4:
+            raise SystemExit(f'cuPotential LJ rebuild rel={rel:.2e} > 1e-4; set engine: stock')
+
     print('Loading Gromacs files ...')
     gro = app.GromacsGroFile('%s.gro' % fileroot)
     top = app.GromacsTopFile('%s.top' % fileroot,

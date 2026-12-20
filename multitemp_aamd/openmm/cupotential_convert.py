@@ -1,4 +1,4 @@
-"""cuPotential conversion for amber03ws-type (water-scaling NBFIX) force fields.
+"""cuPotential conversion for the provided GROMACS force fields.
 
 A GROMACS topology with nonbond_params loads in OpenMM as a tabulated
 CustomNonbondedForce (acoef/bcoef), which cuPotential cannot accelerate. This
@@ -31,8 +31,9 @@ def _index_of(system, type_name):
 
 def _build_cutoff(cnb):
     """From a tabulated acoef/bcoef CustomNonbondedForce, return (expression,
-    parameterNames, particleParameters) for the equivalent analytic LJ:
-    LB * (1 + (lam-1)*hub-indicator) + explicit terms for non-uniform overrides."""
+    parameterNames, particleParameters) for the equivalent analytic LJ. Every
+    uniform (eps-scaled) hub-partner pair folds into a per-lambda uniform term;
+    non-uniform overrides (ion pairs, r6 != r12) and non-hub pairs stay explicit."""
     n = cnb.getTabulatedFunction(0).getFunctionParameters()[0]
     # OpenMM stores acoef = sqrt(C12); square it to recover C12. bcoef = C6.
     c12 = np.reshape(cnb.getTabulatedFunction(0).getFunctionParameters()[2], (n, n)) ** 2
@@ -51,19 +52,33 @@ def _build_cutoff(cnb):
     r6 = c6[I, J] / np.where(lb6[I, J] > 0, lb6[I, J], 1)
     r12 = c12[I, J] / np.where(lb12[I, J] > 0, lb12[I, J], 1)
 
-    # uniform scaling = the median hub ratio; a pair joins it only if BOTH C6 and
-    # C12 match that single lambda (so ion pairs with r6 != r12 fall out to explicit)
+    # each uniform (C6 and C12 scale together) hub-partner pair folds into one
+    # uniform term per distinct lambda; ion pairs (r6 != r12) and non-hub pairs
+    # fall out to explicit A/B corrections. Energy is identical: for a uniform
+    # pair (c12-lb12)/r^12-(c6-lb6)/r^6 == (lam-1)*LB.
     has_hub = (I == hub) | (J == hub)
-    lam = float(np.median(r6[has_hub])) if has_hub.any() else 1.0
-    scaled = has_hub & np.isclose(r6, lam) & np.isclose(r12, lam)
+    foldable = has_hub & np.isclose(r6, r12, rtol=1e-4)
 
-    g = np.zeros(n)                       # 1 for the non-hub partner of each scaled pair
-    g[np.where(I == hub, J, I)[scaled]] = 1
+    groups = []                           # [[lam, {partner types}, [lams]], ...]
+    for k in np.where(foldable)[0]:
+        partner = int(J[k] if I[k] == hub else I[k])
+        L = float(r6[k])
+        for grp in groups:
+            if abs(grp[0] - L) < 1e-3:
+                grp[1].add(partner); grp[2].append(L); break
+        else:
+            groups.append([L, {partner}, [L]])
+    for grp in groups:
+        grp[0] = float(np.mean(grp[2]))
+
+    expl = ~foldable
+    xt = sorted(set(I[expl]) | set(J[expl]))   # types needing explicit terms
     wt = (np.arange(n) == hub).astype(float)
-    xt = sorted(set(I[~scaled]) | set(J[~scaled]))   # types needing explicit terms
+    gmat = [np.isin(np.arange(n), list(parts)).astype(float) for _, parts, _ in groups]
 
-    expr = f'4*e*((s/r)^12-(s/r)^6)*(1+{lam - 1:.10g}*(g1*w2+g2*w1))'
-    for i, j in zip(I[~scaled], J[~scaled]):
+    scale = '+'.join(f'{L - 1:.10g}*(g{gi}1*w2+g{gi}2*w1)' for gi, (L, _, _) in enumerate(groups))
+    expr = f'4*e*((s/r)^12-(s/r)^6)*(1+{scale})' if groups else '4*e*((s/r)^12-(s/r)^6)'
+    for i, j in zip(I[expl], J[expl]):
         a, b = xt.index(i), xt.index(j)
         expr += (f' + (x{a}1*x{b}2+x{b}1*x{a}2)*'
                  f'({c12[i, j] - lb12[i, j]:.10g}/r^12-({c6[i, j] - lb6[i, j]:.10g})/r^6)')
@@ -71,9 +86,9 @@ def _build_cutoff(cnb):
 
     ty = np.array([int(cnb.getParticleParameters(p)[0])
                    for p in range(cnb.getNumParticles())])
-    rows = np.column_stack(
-        [sig[ty], eps[ty], g[ty], wt[ty]] + [ty == x for x in xt]).astype(float).tolist()
-    names = ['sig', 'eps', 'g', 'w'] + [f'x{k}' for k in range(len(xt))]
+    cols = [sig[ty], eps[ty], wt[ty]] + [gg[ty] for gg in gmat] + [(ty == x).astype(float) for x in xt]
+    rows = np.column_stack(cols).astype(float).tolist()
+    names = ['sig', 'eps', 'w'] + [f'g{k}' for k in range(len(groups))] + [f'x{k}' for k in range(len(xt))]
     return expr, names, rows
 
 
