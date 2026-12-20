@@ -50,6 +50,7 @@ gmx mdrun -v -s "data/tpr/${fileroot}_vac_mini.tpr" -o "data/trr/${fileroot}_vac
     -c "data/gro/${fileroot}_vac_mini.gro" -e "data/ene/${fileroot}_vac_mini.ene" -g "data/output/${fileroot}_vac_mini.log"
 
 # solvate + minimize
+[ -f "./${FF}.ff/${WATERG}.gro" ] && ln -sf "${FF}.ff/${WATERG}.gro" "./${WATERG}.gro"
 gmx solvate -cp "data/gro/${fileroot}_vac_mini.gro" -cs "${WATERG}.gro" -o "data/gro/${fileroot}_wat.gro" -p "${fileroot}.top"
 gmx grompp -v -f "$MDPDIR/mini.mdp" -c "data/gro/${fileroot}_wat.gro" -p "${fileroot}.top" -o "data/tpr/${fileroot}_mini.tpr" -maxwarn 2
 gmx mdrun -v -s "data/tpr/${fileroot}_mini.tpr" -o "data/trr/${fileroot}_mini.trr" \
@@ -60,10 +61,13 @@ gmx grompp -v -f "$MDPDIR/pme.mdp" -c "data/gro/${fileroot}_wat_mini.gro" -o pme
 cp "${fileroot}.top" "${fileroot}_ions.top"
 echo 'SOL' | gmx genion -s pme.tpr -p "${fileroot}_ions.top" -o "data/gro/${fileroot}_ions.gro" -neutral -conc "$SALT" -pname NA -nname CL
 
-nna=$(grep 'NA' "${fileroot}_ions.top" | tail -n 1 | grep -o '[0-9]*')
-ncl=$(grep 'CL' "${fileroot}_ions.top" | tail -n 1 | grep -o '[0-9]*')
-excess=$(((nna-ncl)/2)); [ "$excess" -lt 0 ] && excess=$((excess*-1))
-nna=$((nna-excess)); ncl=$((ncl-excess))
+nna=$(grep 'NA' "${fileroot}_ions.top" | tail -n 1 | grep -o '[0-9]*' || true)
+ncl=$(grep 'CL' "${fileroot}_ions.top" | tail -n 1 | grep -o '[0-9]*' || true)
+nna=${nna:-0}; ncl=${ncl:-0}
+excess=$(( (nna - ncl) / 2 )); excess=${excess#-}
+[ "$excess" -gt "$nna" ] && excess=$nna
+[ "$excess" -gt "$ncl" ] && excess=$ncl
+nna=$((nna - excess)); ncl=$((ncl - excess))
 cp "${fileroot}.top" "${fileroot}_ions.top"
 echo 'SOL' | gmx genion -s pme.tpr -p "${fileroot}_ions.top" -o "data/gro/${fileroot}_ions.gro" -np "$nna" -nn "$ncl" -pname NA -nname CL
 
