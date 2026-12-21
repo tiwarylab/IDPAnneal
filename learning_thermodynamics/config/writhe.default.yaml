@@ -15,11 +15,9 @@ selection: "not water"
 traj_glob: "traj_train.nc"
 keep_frames: 4000
 
-# --- writhe + PCA ---
+# --- writhe + reduction ---
+reduce: pca                    # pca (PCA(n_pca); DEFAULT) | none (raw features)
 writhe_lengths: "1"            # CA-segment length(s), comma-separated
-n_pca: 150                     # PCA components kept = the SPIB input dimension
-equal_length_scaling: false    # multi-length only: scale each length to unit variance before the joint PCA
-
-# --- SPIB initial labels (KMeans on the scaled PCA features) ---
-num_init_labels: 100
-random_seed: 42
+n_pca: 150                     # reduce: pca only -- SPIB input dimension
+equal_length_scaling: false    # multi-length: scale each length to unit variance before the joint PCA
+# initial labels: set in spib.yaml (SPIB prep)

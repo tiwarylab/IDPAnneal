@@ -1,7 +1,7 @@
 # Module 4 -- SPIB stage config. Examples; edit per system.
 
-# --- feature backend ---
-features: amino           # amino | writhe (which producer made the colvars)
+# --- feature backend (informational: which producer made the colvars) ---
+features: amino           # amino | pairwise | writhe | writhe_plain
 
 # --- where the feature colvars are + where to write SPIB outputs ---
 feature_dir:      /path/to/.../learning_thermodynamics/amino           # amino/ or writhe/ output (colvar_<i>_<T>.npy)
@@ -11,7 +11,8 @@ out_dir:          /path/to/.../learning_thermodynamics/spib
 # --- temperatures to include (subset). Omit -> all found in amino_colvar_dir. ---
 # temps: [300, 320, 340, 360, 380, 400]
 
-# --- PCA + KMeans initial labels ---
+# --- initial labels (SPIB prep): KMeans on the colvars; PCA(pca_n_comp) first
+#     unless the producer already PCA'd (reduce: pca) ---
 pca_n_comp: 50
 num_init_labels: 100
 random_seed: 42

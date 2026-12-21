@@ -1,15 +1,11 @@
 """
 run_writhe.py -- module 4 writhe feature backend (parallel to amino/run_amino.py).
 
-Per (center, temp): CA trace -> writhe (length L) -> PCA(n_pca) -> min-max [0,1].
-KMeans on those scaled PCA features gives SPIB's initial labels here (SPIB prep
-reuses them, so no second PCA downstream).
-Outputs into out_dir:
-    colvar_<i>_<T>.npy        scaled SPIB input features per (center, temp)
-    pca_labels/labels_<n>_pca.npy   one-hot initial state labels per trajectory
-    pca_mean.npy, pca_components.npy, pca_min.npy, pca_range.npy   fitted transform
-    feature_manifest.json     {features: writhe, lengths, n_pca, writhe_dims}
-The transform files let validation project independent MD identically (module 5).
+Per (center, temp): CA trace -> writhe(L), then reduce=pca -> PCA(n_pca) | reduce=none
+-> raw features, min-max [0,1]. Writes colvar_<i>_<T>.npy, feature_manifest.json, and
+the fitted transform (pca_*.npy for pca, feat_*.npy for none) so module 5 projects
+independent MD. Initial SPIB labels are left to SPIB prep (KMeans on the pca features,
+PCA+KMeans on the raw ones).
 """
 import os
 import glob
@@ -72,7 +68,6 @@ def main():
 
     import yaml
     from sklearn.decomposition import PCA
-    from sklearn.cluster import KMeans
     cfg = yaml.safe_load(open(a.config))
     mt = a.mt_dir or cfg.get("data_dir")
     out = a.out_dir or cfg.get("out_dir")
@@ -84,8 +79,6 @@ def main():
     lengths = [int(x) for x in str(cfg.get("writhe_lengths", "1")).split(",")]
     n_pca = int(cfg.get("n_pca", 150))
     equal = bool(cfg.get("equal_length_scaling", False))
-    num_init_labels = int(cfg.get("num_init_labels", 100))
-    seed = int(cfg.get("random_seed", 42))
     keep = int(cfg.get("keep_frames", 4000))
     topology = cfg.get("topology", "system.gro")
     selection = cfg.get("selection", "not water")
@@ -104,6 +97,23 @@ def main():
         print(f"[writhe] {i}_{T} -> {f.shape}", flush=True)
 
     pooled = np.vstack(feats).astype(np.float64)
+
+    # reduce=none -> raw writhe features, no PCA (SPIB prep does PCA+KMeans labels)
+    if str(cfg.get("reduce", "pca")).lower() == "none":
+        fmin = pooled.min(0); frng = pooled.max(0) - fmin; frng[frng == 0] = 1.0
+        np.save(f"{out}/feat_min.npy", fmin.astype(np.float32))      # for module-5 projection
+        np.save(f"{out}/feat_range.npy", frng.astype(np.float32))
+        scaled = ((pooled - fmin) / frng).astype(np.float32)
+        offs = np.cumsum([0] + [f.shape[0] for f in feats])
+        for j, (i, T) in enumerate(order):
+            np.save(f"{out}/colvar_{i}_{T}.npy", scaled[offs[j]:offs[j + 1]])
+        json.dump({"features": "writhe_plain", "reduce": "none", "lengths": lengths,
+                   "writhe_dims": int(pooled.shape[1]), "equal_length_scaling": equal},
+                  open(f"{out}/feature_manifest.json", "w"), indent=2)
+        print(f"[writhe] reduce=none: wrote {len(order)} raw colvars (labels: SPIB prep) "
+              f"-> {out}", flush=True)
+        return
+
     k = min(n_pca, pooled.shape[1])
     pca = PCA(n_components=k, svd_solver="covariance_eigh").fit(pooled)
     proj = pca.transform(pooled)
@@ -116,24 +126,15 @@ def main():
     np.save(f"{out}/pca_min.npy", pmin.astype(np.float32))
     np.save(f"{out}/pca_range.npy", prng.astype(np.float32))
 
-    scaled = (proj - pmin) / prng           # the SPIB input features
-    # initial SPIB labels: KMeans on the scaled PCA features (no second PCA)
-    km = KMeans(n_clusters=num_init_labels, random_state=seed, n_init=10).fit(scaled)
-    onehot = np.eye(num_init_labels, dtype=np.int8)[km.labels_]
-    labels_dir = os.path.join(out, "pca_labels")
-    os.makedirs(labels_dir, exist_ok=True)
-
+    scaled = ((proj - pmin) / prng).astype(np.float32)      # SPIB input (labels: SPIB prep)
     offs = np.cumsum([0] + [f.shape[0] for f in feats])
     for j, (i, T) in enumerate(order):
-        sl = slice(offs[j], offs[j + 1])
-        np.save(f"{out}/colvar_{i}_{T}.npy", scaled[sl].astype(np.float32))
-        np.save(f"{labels_dir}/labels_{j}_pca.npy", onehot[sl])
-
-    json.dump({"features": "writhe", "lengths": lengths, "n_pca": int(k),
-               "writhe_dims": int(pooled.shape[1]), "equal_length_scaling": equal,
-               "num_init_labels": num_init_labels},
+        np.save(f"{out}/colvar_{i}_{T}.npy", scaled[offs[j]:offs[j + 1]])
+    json.dump({"features": "writhe", "reduce": "pca", "lengths": lengths, "n_pca": int(k),
+               "writhe_dims": int(pooled.shape[1]), "equal_length_scaling": equal},
               open(f"{out}/feature_manifest.json", "w"), indent=2)
-    print(f"[writhe] wrote {len(order)} colvars + labels + transform -> {out}", flush=True)
+    print(f"[writhe] reduce=pca: wrote {len(order)} colvars + transform (labels: SPIB prep) "
+          f"-> {out}", flush=True)
 
 
 if __name__ == "__main__":

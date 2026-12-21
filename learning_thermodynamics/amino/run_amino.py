@@ -136,6 +136,49 @@ def cv_select(cat, mode, cv_threshold, cv_target):
 # --------------------------------------------------------------------------- #
 # main
 # --------------------------------------------------------------------------- #
+def run_plain_pairwise(reduce_mode, reps, temps, byT, get_traj, atom_type, out_dir, cfg):
+    """Plain pairwise producer (no AMINO): reduce=none -> all CA/CB distances, min-maxed;
+    reduce=pca -> PCA(n_pca) of them. Writes colvar_<i>_<T>.npy + transform (for module-5
+    projection); no labels (SPIB prep does PCA+KMeans)."""
+    import json as _json
+    feats, order, pairs = [], [], None
+    for i in reps:
+        for T in temps:
+            if i not in byT[T]:
+                continue
+            d, pairs = dist_features(get_traj(i, T), atom_type, pairs)
+            feats.append(d.astype(np.float64)); order.append((i, T))
+    pooled = np.concatenate(feats)
+    manifest = {"features": f"pairwise_{reduce_mode}", "reduce": reduce_mode,
+                "atom_type": atom_type, "n_pairs": int(pooled.shape[1]),
+                "pairs": pairs.tolist()}
+    if reduce_mode == "pca":
+        from sklearn.decomposition import PCA
+        k = min(int(cfg.get("n_pca", 150)), pooled.shape[1])
+        pca = PCA(n_components=k, svd_solver="covariance_eigh").fit(pooled)
+        proj = pca.transform(pooled)
+        pmin = proj.min(0); prng = proj.max(0) - pmin; prng[prng == 0] = 1.0
+        np.save(f"{out_dir}/pca_mean.npy", pca.mean_.astype(np.float32))
+        np.save(f"{out_dir}/pca_components.npy", pca.components_.astype(np.float32))
+        np.save(f"{out_dir}/pca_min.npy", pmin.astype(np.float32))
+        np.save(f"{out_dir}/pca_range.npy", prng.astype(np.float32))
+        scaled = ((proj - pmin) / prng).astype(np.float32)
+        manifest["n_pca"] = int(k)
+    elif reduce_mode == "none":
+        fmin = pooled.min(0); frng = pooled.max(0) - fmin; frng[frng == 0] = 1.0
+        np.save(f"{out_dir}/feat_min.npy", fmin.astype(np.float32))
+        np.save(f"{out_dir}/feat_range.npy", frng.astype(np.float32))
+        scaled = ((pooled - fmin) / frng).astype(np.float32)
+    else:
+        raise SystemExit(f"ERROR: reduce must be amino|pca|none, got {reduce_mode!r}")
+    offs = np.cumsum([0] + [f.shape[0] for f in feats])
+    for j, (i, T) in enumerate(order):
+        np.save(f"{out_dir}/colvar_{i}_{T}.npy", scaled[offs[j]:offs[j + 1]])
+    _json.dump(manifest, open(f"{out_dir}/feature_manifest.json", "w"), indent=2)
+    print(f"[pairwise:{reduce_mode}] wrote {len(order)} colvars (no AMINO, no labels; "
+          f"SPIB prep will PCA+KMeans) -> {out_dir}", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mt-dir", default=None, help="MD dir (overrides data_dir in config)")
@@ -198,6 +241,12 @@ def main():
         if _cache_on:
             _traj_cache[key] = t
         return t
+
+    # reduce=pca|none skip AMINO (plain pairwise); reduce=amino (default) runs it below.
+    reduce_mode = str(cfg.get("reduce", "amino")).lower()
+    if reduce_mode != "amino":
+        run_plain_pairwise(reduce_mode, reps, temps, byT, get_traj, atom_type, out_dir, cfg)
+        return
 
     # ---- PASS 1: CV-filter using STRIDED frames (cheap) ----
     # stride chosen per-trajectory so each contributes ~cv_fpt frames
