@@ -12,8 +12,8 @@ representative cluster-center structures that seed module 3 (multitemp_aamd).
 1. **Pool** every AF2 MSA depth + the CGMD ensemble into one set, tracking each
    frame's source. CGMD dirs are discovered dynamically — both `hps-ss` and
    `hps_ss` are found regardless of the naming convention.
-2. **Filter** (optional): steric clash, peptide-bond geometry. Both off by default
-   (`enabled: false` in the run's `config/clustering.yaml`).
+2. **Filter** (optional): steric clash, peptide-bond geometry. Both **on** by default
+   (`enabled: true` in the run's `config/clustering.yaml`; set to `false` to disable).
 3. **Features** (`feature_mode`):
    - `descriptors`: IDP descriptors (Rg, e2e, asphericity) + CV-filtered CB-CB
      distances (CB, CA for glycine). Default.
@@ -58,8 +58,8 @@ Module 1 must have produced `conformation_pool/` for that (system, run_id) first
 | `num_clusters` | `10` | number of cluster centers |
 | `random_seed` | `42` | k-means random seed |
 | `max_re2e_nm` | `null` | Re2e cap (nm); replace extended centers with compact cluster members |
-| `filters.steric_clash.enabled` | `false` | steric clash filter |
-| `filters.peptide_bond.enabled` | `false` | peptide bond geometry filter |
+| `filters.steric_clash.enabled` | `true` | steric clash filter |
+| `filters.peptide_bond.enabled` | `true` | peptide bond geometry filter |
 
 To cluster in PCA space instead, copy `config/clustering_pca.template.yaml`
 over the run's `config/clustering.yaml` (or just set `feature_mode: pca`).
