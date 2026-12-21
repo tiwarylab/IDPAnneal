@@ -56,6 +56,11 @@ sampling is GPU, reference and backmap are CPU):
 ./run_backmap.sh <system-file> --run-id R --seeds "0 42 123"   # [--emit-structures]
 ```
 
+`--validation` projects held-out MD through the trained SPIB so `validation.pkl` shares
+the latent space of `training.pkl`. It recomputes whichever features the model trained on
+(amino, pairwise, or writhe), auto-detected from the feature backend's manifest; add
+`--cuda` to compute writhe on GPU.
+
 `--seeds` overrides the config `seeds:` list and takes a space- or
 comma-separated set. Each seed reads its own `tm_seed<N>/` model, and
 `sample_tm.py` seeds its sampler from that model's metadata, so the training and

@@ -115,10 +115,28 @@ def amino_colvar_on_traj(t, features_pkl, ref_subtop, scaling_dir, atom_type="CA
     return (d - mn) / rg
 
 
-def writhe_colvar_on_traj(t, transform_dir, lengths=(1,), equal=False, cuda=False):
+def _apply_transform(raw, transform_dir, reduce_mode):
+    """Apply the producer's saved transform to raw features. reduce=pca: PCA
+    (pca_mean/components) then min-max (pca_min/range). reduce=none: min-max only
+    (feat_min/range). The .npy files are the ones the producer wrote at train time."""
+    if reduce_mode == "pca":
+        mean = np.load(os.path.join(transform_dir, "pca_mean.npy"))
+        comps = np.load(os.path.join(transform_dir, "pca_components.npy"))
+        pmin = np.load(os.path.join(transform_dir, "pca_min.npy"))
+        prng = np.load(os.path.join(transform_dir, "pca_range.npy"))
+        proj = (raw - mean) @ comps.T
+        return ((proj - pmin) / prng).astype(np.float32)
+    fmin = np.load(os.path.join(transform_dir, "feat_min.npy"))
+    frng = np.load(os.path.join(transform_dir, "feat_range.npy"))
+    return ((raw - fmin) / frng).astype(np.float32)
+
+
+def writhe_colvar_on_traj(t, transform_dir, lengths=(1,), equal=False, cuda=False,
+                          reduce_mode="pca"):
     """Writhe order parameters on an mdtraj trajectory, projected with the TRAINING
-    transform (pca_mean/components + min/range) in transform_dir -- the same features
-    SPIB trained on. Writhe is rigid-motion invariant, so no superpose."""
+    transform in transform_dir -- the same features SPIB trained on. reduce=pca
+    applies the saved PCA; reduce=none min-maxes the raw features. Writhe is
+    rigid-motion invariant, so no superpose."""
     from writhe_tools.writhe import Writhe
     ca = t.atom_slice(t.topology.select("name CA")).center_coordinates()
     xyz = ca.xyz.astype(np.float64)
@@ -129,13 +147,22 @@ def writhe_colvar_on_traj(t, transform_dir, lengths=(1,), equal=False, cuda=Fals
         blocks.append(np.asarray(w.writhe_features, dtype=np.float64))
     if equal and len(blocks) > 1:
         blocks = [b / np.sqrt(b.var(0).sum()) for b in blocks]
-    raw = np.hstack(blocks)
-    mean = np.load(os.path.join(transform_dir, "pca_mean.npy"))
-    comps = np.load(os.path.join(transform_dir, "pca_components.npy"))
-    pmin = np.load(os.path.join(transform_dir, "pca_min.npy"))
-    prng = np.load(os.path.join(transform_dir, "pca_range.npy"))
-    proj = (raw - mean) @ comps.T
-    return ((proj - pmin) / prng).astype(np.float32)
+    return _apply_transform(np.hstack(blocks), transform_dir, reduce_mode)
+
+
+def pairwise_colvar_on_traj(t, transform_dir, atom_type, pairs, reduce_mode):
+    """Plain pairwise distances on an mdtraj trajectory, projected with the TRAINING
+    transform in transform_dir (reduce=pca or none). `pairs` are the producer's
+    atom indices; remap them by CA/CB ordinal position so column order matches
+    regardless of absolute indexing. Distances are rigid-invariant, so no superpose."""
+    import mdtraj as md
+    pairs = np.asarray(pairs)
+    sel = t.topology.select("name %s" % atom_type)
+    prod = np.unique(pairs)                               # producer's atom indices, sorted
+    pos = {int(a): k for k, a in enumerate(prod)}
+    new_pairs = np.array([[sel[pos[int(a)]], sel[pos[int(b)]]] for a, b in pairs])
+    raw = md.compute_distances(t, new_pairs)
+    return _apply_transform(raw, transform_dir, reduce_mode)
 # -------------------------------------------------------------------------------------------------
 
 
@@ -256,9 +283,11 @@ def main():
                          "traj_joined.nc, so validation.pkl shares no frames with training.pkl.")
     ap.add_argument("--project-spib", action="store_true",
                     help="project NEW MD through the trained SPIB (for validation.pkl): "
-                         "compute AMINO OPs, scale by training min/range, apply the "
-                         "trained encoder+decoder for spib1/spib2/spib_label. Without "
-                         "this, SPIB latents are read from the SPIB output (training.pkl).")
+                         "recompute the training features (amino | pairwise | writhe, "
+                         "auto-detected from the producer's feature_manifest.json), apply "
+                         "the saved transform, then the trained encoder+decoder for "
+                         "spib1/spib2/spib_label. Without this, SPIB latents are read from "
+                         "the SPIB output (training.pkl).")
     ap.add_argument("--cuda", action="store_true",
                     help="compute writhe on GPU (writhe feature backend only)")
     a = ap.parse_args()
@@ -315,8 +344,11 @@ def main():
 
     # for --project-spib: load the trained SPIB model + feature transform
     spib_model = ref_subtop = features_pkl = scaling_dir = None
-    transform_dir = wr_lengths = None
+    transform_dir = wr_lengths = pw_pairs = None
     wr_equal = False
+    descriptor = "amino"
+    reduce_mode = "amino"
+    pw_atom_type = "CA"
     if a.project_spib:
         spib_model = load_spib_model(prefix)
         # the AMINO features + scaling live in the AMINO colvar dir, which SPIB's
@@ -332,19 +364,34 @@ def main():
             first = raw.split(",")[0].strip()
             if first:
                 amino_colvar_dir = os.path.dirname(first)
-        if features_backend == "writhe":
-            # writhe: project with the saved transform (pca_mean/components + min/range);
-            # writhe params come from the producer's feature_manifest.json.
-            transform_dir = cfg.get("feature_transform_dir") or amino_colvar_dir \
-                or os.path.join(spib_dir, "spib_inputs")
-            fm = {}
-            _fmp = os.path.join(transform_dir, "feature_manifest.json")
-            if os.path.isfile(_fmp):
-                fm = json.load(open(_fmp))
+        transform_dir = cfg.get("feature_transform_dir") or amino_colvar_dir \
+            or os.path.join(spib_dir, "spib_inputs")
+        # authoritative feature spec = producer's feature_manifest.json (descriptor x
+        # reduce). Absent -> AMINO (which writes none), or old writhe (reduce defaults pca).
+        fm = {}
+        _fmp = os.path.join(transform_dir, "feature_manifest.json")
+        if os.path.isfile(_fmp):
+            fm = json.load(open(_fmp))
+        feat_name = str(fm.get("features", features_backend)).lower()
+        descriptor = ("writhe" if "writhe" in feat_name
+                      else "pairwise" if "pairwise" in feat_name else "amino")
+        reduce_mode = str(fm.get("reduce",
+                          "pca" if descriptor == "writhe" else "amino")).lower()
+
+        if descriptor == "writhe":
             wr_lengths = [int(x) for x in fm.get("lengths", [1])]
             wr_equal = bool(fm.get("equal_length_scaling", False))
             print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
-                  f"writhe transform={transform_dir} lengths={wr_lengths}")
+                  f"writhe/{reduce_mode} transform={transform_dir} lengths={wr_lengths}")
+        elif descriptor == "pairwise":
+            pw_atom_type = str(fm.get("atom_type", "CA"))
+            pw_pairs = np.asarray(fm.get("pairs"))
+            if pw_pairs.ndim != 2:
+                raise SystemExit(
+                    f"ERROR: pairwise projection needs 'pairs' in {_fmp}; not found")
+            print(f"[ref] trained SPIB loaded (decoder {len(spib_model['dec'])} layers); "
+                  f"pairwise/{reduce_mode} {pw_atom_type} transform={transform_dir} "
+                  f"n_pairs={len(pw_pairs)}")
         else:
             features_pkl = cfg.get("amino_features") or (
                 os.path.join(amino_colvar_dir, "amino_selected_features.pkl")
@@ -443,11 +490,15 @@ def main():
         if a.project_spib:
             # trained-SPIB projection: feature OPs -> training scaling -> encoder/decoder.
             # Same preprocessing as the producer: molecules whole; AMINO also superposes
-            # on frame 0 (writhe is rigid-invariant, so it does not).
+            # on frame 0 (writhe and pairwise distances are rigid-invariant, so they don't).
             if t_sub.unitcell_vectors is not None:
                 t_sub = t_sub.make_molecules_whole()
-            if features_backend == "writhe":
-                colvar = writhe_colvar_on_traj(t_sub, transform_dir, wr_lengths, wr_equal, a.cuda)
+            if descriptor == "writhe":
+                colvar = writhe_colvar_on_traj(t_sub, transform_dir, wr_lengths, wr_equal,
+                                               a.cuda, reduce_mode)
+            elif descriptor == "pairwise":
+                colvar = pairwise_colvar_on_traj(t_sub, transform_dir, pw_atom_type,
+                                                 pw_pairs, reduce_mode)
             else:
                 _ca = t_sub.topology.select("name CA")
                 if len(_ca):
