@@ -155,8 +155,10 @@ if __name__ == '__main__':
     target_steps = int(round(runTime * freq_save))
     if not os.path.isfile('production.started'):
         sim.currentStep = 0
+        sim.context.setTime(0.0)                 # production-relative clock, not equil-offset
+        sim.saveCheckpoint('state_latest.chk')   # persist 0-based state NOW, before any step runs
         open('production.started', 'w').close()
-        print('First production start: step counter reset to 0.')
+        print('First production start: counter + clock reset to 0 and checkpointed.')
     done_steps = sim.currentStep
     remaining = target_steps - done_steps
     print(f'Target {target_steps} steps ({runTime} ns); already {done_steps} done; '
@@ -169,5 +171,9 @@ if __name__ == '__main__':
     sim.saveCheckpoint('state_latest.chk')
     if save_xml:
         sim.saveState('state_latest.xml')
-    os.system(f"touch {args.finished_marker}")
-    print('Done!')
+    if sim.currentStep >= target_steps:
+        os.system(f"touch {args.finished_marker}")
+        print('Done!')
+    else:
+        print(f'WARNING: only {sim.currentStep}/{target_steps} steps reached; '
+              f'NOT marking finished (short run -- will be resumed).')

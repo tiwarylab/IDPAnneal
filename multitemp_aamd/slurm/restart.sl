@@ -39,6 +39,9 @@ export PYTHONUNBUFFERED=1
 export PYTHONWARNINGS=ignore
 cd "${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 echo "Node: $(hostname)"; nvidia-smi
+# refuse a node whose GPU cannot create a context (shared/gpu_probe.sh)
+. __SHAREDDIR__/gpu_probe.sh
+gpu_probe_or_exit "$MM" "$OMMENV" openmm
 
 TEMP=__TEMP__; PROD=__PROD__
 # link the force field from the parent rep (for the topology's relative #include)
@@ -60,6 +63,18 @@ while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     "$MM" run -p "$OMMENV" python __OMMDIR__/__PROD_SCRIPT__ -f system -t "$PROD" -temp "$TEMP" -restart_type checkpoint 2> >(tee "$err" >&2)
     code=$?
     [ -f simulation.finished ] && break
-    if grep -qiE "$NAN_RE" "$err"; then nan_streak=$((nan_streak+1)); sleep 10; continue; else exit $code; fi
+    if grep -qiE "$NAN_RE" "$err"; then
+        nan_streak=$((nan_streak+1)); sleep 10; continue
+    elif grep -qE "CUDA_ERROR_LAUNCH_FAILED|unspecified launch failure" "$err"; then
+        # high-T cuPotential CUDA abort (non-NaN): re-probe GPU, restart resampled (deterministic, needs resample)
+        if ( gpu_probe_or_exit "$MM" "$OMMENV" openmm ); then
+            [ -s state_latest.chk ] || { echo "CUDA abort (code $code) but state_latest.chk missing; cannot restart"; exit $code; }
+            nan_streak=$((nan_streak+1)); echo "CUDA launch failure on attempt $attempt (code $code); GPU ok; restarting from state_latest.chk"; sleep 10; continue
+        else
+            echo "CUDA launch failure (code $code) and GPU re-probe FAILED; bailing (exit 90)"; exit 90
+        fi
+    else
+        exit $code
+    fi
 done
 [ -f simulation.finished ] || { echo "did not finish after $attempt attempt(s)"; exit 1; }

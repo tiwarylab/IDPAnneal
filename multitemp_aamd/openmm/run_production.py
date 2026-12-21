@@ -208,6 +208,8 @@ if __name__=='__main__':
     if not os.path.isfile('production.started'):
         # first production start: discard equilibration's step count
         sim.currentStep = 0
+        sim.context.setTime(0.0)                 # production-relative clock, not equil-offset
+        sim.saveCheckpoint('state_latest.chk')   # persist 0-based state NOW, before any step runs
         open('production.started', 'w').close()
         print('First production start: step counter reset to 0 (equilibration '
               'steps excluded from the production target).')
@@ -225,6 +227,9 @@ if __name__=='__main__':
     if save_xml:
         sim.saveState('state_latest.xml')
 
-    os.system(f"touch {args.finished_marker}")
-
-    print('Done!')
+    if sim.currentStep >= target_steps:
+        os.system(f"touch {args.finished_marker}")
+        print('Done!')
+    else:
+        print(f'WARNING: only {sim.currentStep}/{target_steps} steps reached; '
+              f'NOT marking finished (short run -- will be resumed).')

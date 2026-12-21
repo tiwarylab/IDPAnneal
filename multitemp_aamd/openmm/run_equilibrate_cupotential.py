@@ -245,6 +245,8 @@ else:
 # --------------------------------------------------------------------------- #
 # 11. Final checkpoints
 # --------------------------------------------------------------------------- #
+sim.currentStep = 0                 # hand production a clean, 0-based checkpoint
+sim.context.setTime(0.0)
 sim.saveCheckpoint('state_latest.chk')
 sim.saveCheckpoint('state0.chk')
 open(STAGE_FILE, 'w').write('done')

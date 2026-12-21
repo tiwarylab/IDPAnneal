@@ -87,6 +87,14 @@ while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     [ -f simulation.finished ] && { echo "finished on attempt $attempt"; break; }
     if grep -qiE "$NAN_RE" "$err"; then
         nan_streak=$((nan_streak+1)); echo "NaN/Inf on attempt $attempt (code $code, streak $nan_streak); restarting"; sleep 10; continue
+    elif grep -qE "CUDA_ERROR_LAUNCH_FAILED|unspecified launch failure" "$err"; then
+        # high-T cuPotential CUDA abort (non-NaN): re-probe GPU, restart resampled (deterministic, needs resample)
+        if ( gpu_probe_or_exit "$MM" "$OMMENV" openmm ); then
+            [ -s state_latest.chk ] || { echo "CUDA abort on attempt $attempt (code $code) but state_latest.chk missing; cannot restart"; exit $code; }
+            nan_streak=$((nan_streak+1)); echo "CUDA launch failure on attempt $attempt (code $code); GPU ok; restarting from state_latest.chk"; sleep 10; continue
+        else
+            echo "CUDA launch failure on attempt $attempt (code $code) and GPU re-probe FAILED; bailing (exit 90)"; exit 90
+        fi
     else
         echo "stopped for non-NaN reason (code $code); see $err"; exit $code
     fi
