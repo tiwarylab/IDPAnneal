@@ -6,7 +6,6 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH --gres=gpu:nvidia_l40s:1
-#SBATCH --exclude=ihccs418,ihccs427   # bad L40S GPUs (remove when fixed)
 #SBATCH --time=__EXTWALLTIME__
 #SBATCH --output=slurm.out
 #SBATCH --error=slurm.err
@@ -85,8 +84,8 @@ while [ ! -f __EXTMARK__ ] && [ $attempt -lt $MAX_RETRIES ]; do
     echo "=== production attempt $attempt/$MAX_RETRIES (nan_streak=$nan_streak): $(date) ==="
     export SAVE_WATER_DCD=__SAVE_WATER_DCD__ SAVE_WATER_DCD_NS=__WATER_DCD_NS__ SAVE_XML_STATE=__SAVE_XML_STATE__
     "$MM" run -p "$OMMENV" python __OMMDIR__/__PROD_SCRIPT__ -f system -t "$PROD" -temp "$TEMP" \
-        -restart_type checkpoint --finished-marker __EXTMARK__ 2> >(tee "$err" >&2)
-    code=$?
+        -restart_type checkpoint --finished-marker __EXTMARK__ 2>"$err"; code=$?
+    cat "$err" >&2
     [ -f __EXTMARK__ ] && { echo "finished on attempt $attempt"; break; }
     if grep -qiE "$NAN_RE" "$err"; then
         nan_streak=$((nan_streak+1)); echo "NaN/Inf on attempt $attempt (code $code, streak $nan_streak); restarting"; sleep 10; continue

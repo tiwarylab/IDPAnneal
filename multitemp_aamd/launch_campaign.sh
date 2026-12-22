@@ -90,7 +90,8 @@ if [ -n "$BAD_NODES" ]; then
     echo "excluding nodes the GPU probe rejected: $BAD_NODES"
 fi
 if [ "$EXTEND" = "1" ]; then
-  TOTAL="$(ycfg total_ns)"; [ -n "$TOTAL" ] || TOTAL="unknown"
+  TOTAL="$(ycfg total_ns)" || { echo "ERROR: total_ns is required" >&2; exit 1; }
+  [ -n "$TOTAL" ] || { echo "ERROR: total_ns is empty" >&2; exit 1; }
   MARKER="extension_${TOTAL}.finished"; SCRIPT="extend.sl"; PREFIX="ext"
   CNTF=".extend_count_${TOTAL}"
 fi

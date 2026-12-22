@@ -60,8 +60,8 @@ while [ ! -f simulation.finished ] && [ $attempt -lt $MAX_RETRIES ]; do
     [ $nan_streak -ge 2 ] && [ -f state_backup.chk ] && { cp state_backup.chk state_latest.chk; echo "rolled back to state_backup.chk"; }
     echo "=== restart attempt $attempt/$MAX_RETRIES (nan_streak=$nan_streak): $(date) ==="
     export SAVE_WATER_DCD=__SAVE_WATER_DCD__ SAVE_WATER_DCD_NS=__WATER_DCD_NS__ SAVE_XML_STATE=__SAVE_XML_STATE__
-    "$MM" run -p "$OMMENV" python __OMMDIR__/__PROD_SCRIPT__ -f system -t "$PROD" -temp "$TEMP" -restart_type checkpoint 2> >(tee "$err" >&2)
-    code=$?
+    "$MM" run -p "$OMMENV" python __OMMDIR__/__PROD_SCRIPT__ -f system -t "$PROD" -temp "$TEMP" -restart_type checkpoint 2>"$err"; code=$?
+    cat "$err" >&2
     [ -f simulation.finished ] && break
     if grep -qiE "$NAN_RE" "$err"; then
         nan_streak=$((nan_streak+1)); sleep 10; continue

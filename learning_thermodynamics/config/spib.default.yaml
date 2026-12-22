@@ -4,7 +4,7 @@
 features: amino           # amino | pairwise | writhe | writhe_plain
 
 # --- where the feature colvars are + where to write SPIB outputs ---
-feature_dir:      /path/to/.../learning_thermodynamics/amino           # amino/ or writhe/ output (colvar_<i>_<T>.npy)
+# feature_dir: /path/to/features  # Optional override
 # amino_colvar_dir: ...   # legacy alias for feature_dir, still accepted
 out_dir:          /path/to/.../learning_thermodynamics/spib
 

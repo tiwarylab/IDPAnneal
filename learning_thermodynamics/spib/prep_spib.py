@@ -21,6 +21,8 @@ import sys
 import glob
 import argparse
 import configparser
+import json
+import re
 import numpy as np
 
 
@@ -179,8 +181,6 @@ def main():
     # Each SPIB trajectory index k (in traj_data / colvar_paths order) maps to a
     # temperature (parsed from colvar_<i>_<T>.npy) and pressure (0 by default).
     # TM's loader consumes this instead of re-deriving the file->temperature map.
-    import re
-    import json
     if not a.labels_from:
         pressures_cfg = cfg.get("pressures")   # optional list aligned with temps
         manifest = []

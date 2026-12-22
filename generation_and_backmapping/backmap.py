@@ -201,8 +201,10 @@ def main():
             by_traj = defaultdict(list)
             for pooled_i in sel:
                 tf, tp, tsel, fr = prov[pooled_i]
-                by_traj[(tf, tp, tsel)].append(fr)
-            for (tf, tp, tsel), frs in by_traj.items():
+                tf_list = tf if isinstance(tf, list) else [tf]  # hashable key
+                by_traj[(tuple(tf_list), tp, tsel)].append(fr)
+            for (tf_key, tp, tsel), frs in by_traj.items():
+                tf = list(tf_key)
                 top = md.load(tp)
                 if tsel:
                     top = top.atom_slice(top.topology.select(tsel))

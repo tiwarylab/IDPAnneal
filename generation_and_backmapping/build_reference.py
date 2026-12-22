@@ -535,7 +535,7 @@ def main():
             "spib1": spib1spib2[:n, 0], "spib2": spib1spib2[:n, 1],
             "spib_label": spib_label[:n],
             "_traj": traj_f, "_top": top_f, "_top_selection": top_selection,
-            "_frame": np.arange(n),
+            "_frame": np.arange(cell_skip, cell_skip + n),
         }
         print(f"[ref] T={temp} center={center}: {n} frames")
 

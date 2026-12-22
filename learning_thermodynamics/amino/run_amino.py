@@ -331,7 +331,7 @@ def main():
     import json as _json
     prov = {
         "topology": cfg.get("topology", "system.gro"),
-        "selection": cfg.get("md_selection", "not water"),
+        "selection": cfg.get("selection", "not water"),
         "atom_type": atom_type,
         "make_molecules_whole": True,
         "superpose": "own_frame_0",

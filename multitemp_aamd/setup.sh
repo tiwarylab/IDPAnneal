@@ -58,7 +58,8 @@ SALT="$(ycfg salt_conc)"; BOXD="$(ycfg box_dist)"
 FFSEL="$(ycfg ff_select)"; WATSEL="$(ycfg water_select)"
 EQUIL="$(ycfg equil_ns)"; PROD="$(ycfg train_ns)"; TEMPS="$(ycfg temperatures)"
 WALL="$(ycfg walltime)"; [ -n "$WALL" ] || WALL="23:59:59"
-EXTEND="$(ycfg total_ns)"; [ -n "$EXTEND" ] || EXTEND="$PROD"
+EXTEND="$(ycfg total_ns)" || { echo "ERROR: total_ns is required" >&2; exit 1; }
+[ -n "$EXTEND" ] || { echo "ERROR: total_ns is empty" >&2; exit 1; }
 EXTWALL="$(ycfg extend_walltime)"; [ -n "$EXTWALL" ] || EXTWALL="$WALL"
 EXTMARK="extension_${EXTEND}.finished"
 
@@ -116,9 +117,20 @@ sed -e "s|__OUT__|$OUT|g" -e "s|__MODULE__|$MODULE|g" -e "s|__FFDIR__|$MODULE/fo
     "$MODULE/slurm/prep_array.sl" > "$OUT/prep_array.sl"
 
 echo
+# --local: run GROMACS prep here instead of via prep_array.sl
+if [ "$LOCAL" = "1" ]; then
+  shopt -s nullglob; reps=( "$OUT"/rep_*/ ); shopt -u nullglob
+  [ ${#reps[@]} -gt 0 ] || { echo "ERROR: --local: no rep_*/ dirs in $OUT"; exit 1; }
+  for rep in "${reps[@]}"; do
+    echo "  [local] prep $rep"
+    ( cd "$rep" && "$MM" run -p "$GMX_ENV" bash "$MODULE/gmx/setup_system.sh" input.pdb "$FF" "$WATER" "$WATERG" "$SALT" "$BOXD" "$FFSEL" "$WATSEL" "$MODULE/forcefields" "$MODULE/gmx/mdp" ) || { echo "ERROR: --local prep failed in $rep"; exit 1; }
+  done
+  echo "  [local] prep done for ${#reps[@]} center(s)"
+fi
+
 echo "Setup complete -> $OUT"
 echo "Next:"
-echo "  1) GROMACS prep (CPU, all centers in parallel) -> system.{gro,top} per rep:"
+echo "  1) GROMACS prep (skip if you used --local; otherwise):"
 echo "       sbatch $OUT/prep_array.sl"
 echo "     (one center locally:  cd $OUT/rep_<i> && \\"
 echo "        $MM run -p $GMX_ENV bash $MODULE/gmx/setup_system.sh input.pdb $FF $WATER $WATERG $SALT $BOXD $FFSEL $WATSEL $MODULE/forcefields $MODULE/gmx/mdp)"
