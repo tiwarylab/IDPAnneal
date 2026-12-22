@@ -8,7 +8,7 @@ shared/paths.sh
 *.npz
 *.a3m
 # run outputs
-runs/*/
+runs/*
 !runs/.gitkeep
 confpool_*.log
 # python
